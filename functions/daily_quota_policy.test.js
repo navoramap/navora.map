@@ -6,12 +6,10 @@ const {
   getQuotaReservationSource,
 } = require('./daily_quota_policy');
 
-test('daily quota limits match the client limits for free and Pro accounts', () => {
-  assert.equal(getDailyQuota('room', false).limit, 3);
-  assert.equal(getDailyQuota('room', true).limit, 10);
-  assert.equal(getDailyQuota('ai', false).limit, 3);
-  assert.equal(getDailyQuota('ai', true).limit, 10);
-  assert.throws(() => getDailyQuota('unknown', false), TypeError);
+test('daily quotas use one limit for all accounts', () => {
+  assert.equal(getDailyQuota('room').limit, 3);
+  assert.equal(getDailyQuota('ai').limit, 3);
+  assert.throws(() => getDailyQuota('unknown'), TypeError);
 });
 
 test('daily quota reservations allow only admin bypass or remaining quota', () => {

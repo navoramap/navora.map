@@ -696,6 +696,9 @@ class _RoomChatPageState extends State<RoomChatPage> {
                     children: [
                       ListView.builder(
                         controller: _scrollController,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
                         itemCount: validMessages.length,
                         itemBuilder: (context, index) {
@@ -837,6 +840,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                     Expanded(
                       child: TextField(
                         controller: _controller,
+                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendMessage(),
                         style: const TextStyle(
@@ -862,6 +866,15 @@ class _RoomChatPageState extends State<RoomChatPage> {
                         ),
                       ),
                     ),
+                    if (MediaQuery.of(context).viewInsets.bottom > 0)
+                      IconButton(
+                        tooltip: 'Klavyeyi kapat',
+                        onPressed: () => FocusScope.of(context).unfocus(),
+                        icon: const Icon(
+                          Icons.keyboard_hide_rounded,
+                          color: Colors.white70,
+                        ),
+                      ),
                     const SizedBox(width: 8),
                     CircleAvatar(
                       radius: 22,

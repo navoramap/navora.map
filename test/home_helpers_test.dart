@@ -79,47 +79,44 @@ void main() {
     },
   );
 
-  test('off-route detection responds sooner and accounts for GPS accuracy', () {
+  test('off-route detection catches nearby deviations and accounts for GPS accuracy', () {
     expect(
       navoraOffRouteThresholdMeters(vehicle: 'Araba', accuracyMeters: 10),
-      60,
+      35,
     );
     expect(
       navoraOffRouteThresholdMeters(vehicle: 'Yürüyüş', accuracyMeters: 10),
-      25,
+      20,
     );
     expect(
       navoraOffRouteThresholdMeters(vehicle: 'Bisiklet', accuracyMeters: 100),
-      55,
+      45,
     );
   });
 
-  test(
-    'route recalculation uses a newer position after significant movement',
-    () {
-      expect(
-        navoraShouldRefetchRouteFromLatestPosition(
-          movedMeters: 17,
-          speedMetersPerSecond: 0,
-        ),
-        isFalse,
-      );
-      expect(
-        navoraShouldRefetchRouteFromLatestPosition(
-          movedMeters: 80,
-          speedMetersPerSecond: 25,
-        ),
-        isTrue,
-      );
-      expect(
-        navoraShouldRefetchRouteFromLatestPosition(
-          movedMeters: double.nan,
-          speedMetersPerSecond: 2,
-        ),
-        isFalse,
-      );
-    },
-  );
+  test('route recalculation refreshes from a newer position promptly', () {
+    expect(
+      navoraShouldRefetchRouteFromLatestPosition(
+        movedMeters: 17,
+        speedMetersPerSecond: 0,
+      ),
+      isFalse,
+    );
+    expect(
+      navoraShouldRefetchRouteFromLatestPosition(
+        movedMeters: 40,
+        speedMetersPerSecond: 25,
+      ),
+      isTrue,
+    );
+    expect(
+      navoraShouldRefetchRouteFromLatestPosition(
+        movedMeters: double.nan,
+        speedMetersPerSecond: 2,
+      ),
+      isFalse,
+    );
+  });
 
   test('chat rooms cluster at wide zoom and separate when zoomed in', () {
     final rooms = [

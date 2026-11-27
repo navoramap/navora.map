@@ -55,6 +55,16 @@ void main() async {
 
   if (defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS) {
+    await FirebaseAppCheck.instance.setTokenAutoRefreshEnabled(true);
+    try {
+      await FirebaseAppCheck.instance.getToken();
+    } catch (error) {
+      debugPrint('Firebase App Check tokeni alınamadı: $error');
+    }
+  }
+
+  if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
     await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
       !kDebugMode,
     );

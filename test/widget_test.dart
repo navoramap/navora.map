@@ -55,9 +55,13 @@ void main() {
     );
   });
 
-  testWidgets('keeps chat sign-in notification above the keyboard', (
+  testWidgets('keeps notifications above the keyboard without caller inset', (
     WidgetTester tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetViewInsets);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
         scaffoldMessengerKey: AppNotificationService.scaffoldMessengerKey,
@@ -70,10 +74,7 @@ void main() {
       ),
     );
 
-    AppNotificationService.show(
-      'Sohbete katılmak için giriş yapmalısınız.',
-      keyboardInset: 280,
-    );
+    AppNotificationService.show('Sohbete katılmak için giriş yapmalısınız.');
     await tester.pump();
 
     final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
@@ -176,30 +177,14 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('shows membership upgrade flow in the profile page', (
+  testWidgets('profile page does not show membership plans', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const MaterialApp(home: ProfilePage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Standart plan'), findsOneWidget);
-    expect(find.text('Pro üyelik al'), findsOneWidget);
-
-    await tester.tap(find.text('Pro üyelik al'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Pro üyelik'), findsOneWidget);
-    expect(
-      find.text(
-        'Pro satın alma şu anda etkin değil. Mağaza ürünleri ve sunucu doğrulaması tamamlandığında burada açılacak.',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Kapat'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Standart plan'), findsOneWidget);
-    expect(find.text('Pro plan'), findsNothing);
+    expect(find.text('Standart plan'), findsNothing);
+    expect(find.text('Pro üyelik al'), findsNothing);
   });
 
   test(

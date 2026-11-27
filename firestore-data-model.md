@@ -90,5 +90,5 @@ User profile fields editable by the client are limited to identity/contact,
 consent, biography, gender preference, and vehicle preferences. `is_pro`, `plan`,
 and quota counters are server-owned and must not be client-writable. Legacy
 point balances and ledger records are no longer used or exposed by the app.
-Pro quota limits require a trusted Firebase Auth `pro` custom claim; legacy
-profile flags are not used to grant Pro access.
+Regular accounts share daily limits of three AI queries and three room
+creations; legacy plan fields and claims do not affect these limits.

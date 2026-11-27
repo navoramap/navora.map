@@ -210,7 +210,6 @@ class _ProfilePageState extends State<ProfilePage> {
                 ],
               ),
               const SizedBox(height: 16),
-              _buildMembershipCard(context),
             ],
           );
         },
@@ -243,94 +242,4 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildMembershipCard(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final primaryTextColor = colors.onPrimaryContainer;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.55)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: primaryTextColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'Standart',
-                  style: textTheme.labelMedium?.copyWith(
-                    color: primaryTextColor,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Icon(Icons.stars_rounded, color: primaryTextColor, size: 22),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Üyelik Durumu',
-            style: textTheme.labelMedium?.copyWith(
-              color: primaryTextColor.withValues(alpha: 0.78),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Standart plan',
-            style: textTheme.headlineSmall?.copyWith(color: primaryTextColor),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '• Kayıtlı rota ve adres yönetimi\n'
-            '• Acil durum kişileri\n'
-            '• Premium özellikler satın alma doğrulaması bekliyor',
-            style: textTheme.bodyMedium?.copyWith(
-              color: primaryTextColor,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: colors.secondaryContainer,
-                foregroundColor: colors.onSecondaryContainer,
-              ),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('Pro üyelik'),
-                  content: const Text(
-                    'Pro satın alma şu anda etkin değil. Mağaza ürünleri ve '
-                    'sunucu doğrulaması tamamlandığında burada açılacak.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Kapat'),
-                    ),
-                  ],
-                ),
-              ),
-              child: const Text('Pro üyelik al'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

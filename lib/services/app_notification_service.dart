@@ -57,6 +57,14 @@ class AppNotificationService {
     Duration duration,
     double keyboardInset,
   ) {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    final visibleKeyboardInset = views.isEmpty
+        ? 0.0
+        : views.first.viewInsets.bottom / views.first.devicePixelRatio;
+    final effectiveKeyboardInset = keyboardInset > visibleKeyboardInset
+        ? keyboardInset
+        : visibleKeyboardInset;
+
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -67,7 +75,12 @@ class AppNotificationService {
           backgroundColor: Colors.transparent,
           elevation: 0,
           padding: EdgeInsets.zero,
-          margin: EdgeInsets.fromLTRB(16, 0, 16, 112 + keyboardInset),
+          margin: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            112 + effectiveKeyboardInset,
+          ),
           dismissDirection: DismissDirection.none,
         ),
       );

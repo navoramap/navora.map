@@ -14,7 +14,7 @@ import UIKit
       !mapsApiKey.contains("$(")
     else {
       fatalError(
-        "Set GOOGLE_MAPS_IOS_API_KEY in ios/Flutter/Local.xcconfig."
+        "Google Maps iOS API anahtari bulunamadi veya derleme degiskeni olarak okunamadi. ios/Flutter/Local.xcconfig dosyasinda GOOGLE_MAPS_IOS_API_KEY degiskenini ayarlayin ve iOS buildini temizleyip yeniden calistirin."
       )
     }
     GMSServices.provideAPIKey(mapsApiKey)

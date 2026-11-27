@@ -368,10 +368,10 @@ double navoraOffRouteThresholdMeters({
   required double accuracyMeters,
 }) {
   final vehicleThreshold = switch (vehicle) {
-    'Yürüyüş' => 20.0,
-    'Bisiklet' => 30.0,
-    'Motosiklet' => 45.0,
-    _ => 55.0,
+    'Yürüyüş' => 15.0,
+    'Bisiklet' => 20.0,
+    'Motosiklet' => 30.0,
+    _ => 30.0,
   };
   final accuracyAllowance = accuracyMeters.isFinite && accuracyMeters > 0
       ? (accuracyMeters * 0.5).clamp(0.0, 25.0)
@@ -386,7 +386,7 @@ bool navoraShouldRefetchRouteFromLatestPosition({
   if (!movedMeters.isFinite || movedMeters < 0) return false;
   final speedAllowance =
       speedMetersPerSecond.isFinite && speedMetersPerSecond > 0
-      ? speedMetersPerSecond * 3
+      ? (speedMetersPerSecond * 1.5).clamp(0.0, 45.0)
       : 0.0;
   return movedMeters >= math.max(18.0, speedAllowance);
 }
@@ -1024,8 +1024,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _userGender = 'Belirtmek istemiyorum';
   String _selectedVehicle = 'Araba';
 
-  // Pro & Oda Sınırı Değişkenleri
-  bool _isProUser = false;
+  // Daily usage limits
   bool _isDeletingAccount = false;
   bool _isUploadingProfilePhoto = false;
   String? _profilePhotoUrl;
@@ -1039,11 +1038,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   BitmapDescriptor? _navigationDestinationMarkerIcon;
   bool _locationPermissionGranted = false;
   static const int _dailyRoomLimit = 3;
-  static const int _freeAiQueriesPerDay = 3;
-  static const int _proRoomLimit = 10;
-  static const int _proAiQueriesPerDay = 10;
+  static const int _aiQueriesPerDay = 3;
   int _roomsCreatedToday = 0;
-  int _freeAiQueriesUsedToday = 0;
+  int _aiQueriesUsedToday = 0;
   String? _dailyQuotaDate;
 
   final List<String> _visitedCities = [];
@@ -5773,6 +5770,7 @@ out center tags;
   Future<void> _showDirectionsSheet() async {
     if (!mounted || _isOpeningDirections) return;
     _isOpeningDirections = true;
+    FocusManager.instance.primaryFocus?.unfocus();
     await Future<void>.delayed(const Duration(milliseconds: 220));
     if (!mounted) {
       _isOpeningDirections = false;
@@ -6973,12 +6971,11 @@ out center tags;
   int get _savedRouteCount => _savedRoutes.length;
 
   int get _aiQueriesRemaining {
-    final dailyLimit = _isProUser ? _proAiQueriesPerDay : _freeAiQueriesPerDay;
-    final freeLeft = (dailyLimit - _freeAiQueriesUsedToday).clamp(
+    final remaining = (_aiQueriesPerDay - _aiQueriesUsedToday).clamp(
       0,
-      dailyLimit,
+      _aiQueriesPerDay,
     );
-    return freeLeft;
+    return remaining;
   }
 
   DateTime? _historyDate(Map<String, dynamic> data) {
@@ -7083,7 +7080,7 @@ out center tags;
     setState(() {
       _dailyQuotaDate = data['date']?.toString();
       _roomsCreatedToday = (data['rooms'] as num?)?.toInt() ?? 0;
-      _freeAiQueriesUsedToday = (data['ai'] as num?)?.toInt() ?? 0;
+      _aiQueriesUsedToday = (data['ai'] as num?)?.toInt() ?? 0;
     });
   }
 
@@ -7128,10 +7125,10 @@ out center tags;
             setState(() {
               if (data['quota_version'] == 1) {
                 _roomsCreatedToday = (data['rooms'] as num?)?.toInt() ?? 0;
-                _freeAiQueriesUsedToday = (data['ai'] as num?)?.toInt() ?? 0;
+                _aiQueriesUsedToday = (data['ai'] as num?)?.toInt() ?? 0;
               } else {
                 _roomsCreatedToday = 0;
-                _freeAiQueriesUsedToday = 0;
+                _aiQueriesUsedToday = 0;
               }
             });
           },
@@ -7202,7 +7199,6 @@ out center tags;
         }
         final data = snapshot.data()!;
         setState(() {
-          _isProUser = false;
           final phone = data['phone'];
           if (phone is String) _userPhone = phone.trim();
           final photoUrl = data['photo_url']?.toString().trim();
@@ -7416,7 +7412,7 @@ out center tags;
       final prefix = 'navora.dailyQuota.${userId ?? 'guest'}.';
       await preferences.setString('${prefix}date', date);
       await preferences.setInt('${prefix}rooms', _roomsCreatedToday);
-      await preferences.setInt('${prefix}ai', _freeAiQueriesUsedToday);
+      await preferences.setInt('${prefix}ai', _aiQueriesUsedToday);
     } catch (error) {
       debugPrint('Günlük kullanım bilgisi kaydedilemedi: $error');
       if (mounted) {
@@ -7436,7 +7432,7 @@ out center tags;
         setState(() {
           _dailyQuotaDate = date;
           if (roomCreated) _roomsCreatedToday++;
-          if (aiQueryCompleted) _freeAiQueriesUsedToday++;
+          if (aiQueryCompleted) _aiQueriesUsedToday++;
         });
       }
       await _persistDailyQuota();
@@ -7577,10 +7573,10 @@ out center tags;
             dailyQuotaSnapshot.data()?['quota_version'] == 1) {
           final usage = dailyQuotaSnapshot.data()!;
           _roomsCreatedToday = (usage['rooms'] as num?)?.toInt() ?? 0;
-          _freeAiQueriesUsedToday = (usage['ai'] as num?)?.toInt() ?? 0;
+          _aiQueriesUsedToday = (usage['ai'] as num?)?.toInt() ?? 0;
         } else {
           _roomsCreatedToday = 0;
-          _freeAiQueriesUsedToday = 0;
+          _aiQueriesUsedToday = 0;
         }
         final phone = data['phone'];
         final email =
@@ -7591,7 +7587,6 @@ out center tags;
             'Belirtmek istemiyorum';
         if (email.isNotEmpty) _userEmail = email;
         _userGender = gender;
-        _isProUser = false;
         final selectedVehicle = data['selected_vehicle']?.toString();
         if (selectedVehicle == 'Araba' ||
             selectedVehicle == 'Motosiklet' ||
@@ -9539,7 +9534,7 @@ out center tags;
                     ),
                   ),
                   child: Text(
-                    _isProUser ? 'Sınırsız' : '$_aiQueriesRemaining hak',
+                    '$_aiQueriesRemaining hak',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
@@ -9585,6 +9580,8 @@ out center tags;
           ),
           Expanded(
             child: ListView.builder(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               itemCount: _aiMessages.length,
               itemBuilder: (context, index) {
@@ -9646,6 +9643,7 @@ out center tags;
                   Expanded(
                     child: TextField(
                       controller: _aiController,
+                      onTapOutside: (_) => FocusScope.of(context).unfocus(),
                       style: const TextStyle(
                         color: Color(0xFFBDBDBD),
                         fontSize: 14,
@@ -9669,6 +9667,15 @@ out center tags;
                       ),
                     ),
                   ),
+                  if (MediaQuery.of(context).viewInsets.bottom > 0)
+                    IconButton(
+                      tooltip: 'Klavyeyi kapat',
+                      onPressed: () => FocusScope.of(context).unfocus(),
+                      icon: const Icon(
+                        Icons.keyboard_hide_rounded,
+                        color: Colors.white70,
+                      ),
+                    ),
                   const SizedBox(width: 8),
                   CircleAvatar(
                     radius: 22,
@@ -9898,6 +9905,7 @@ out center tags;
                           controller: _chatController,
                           minLines: 1,
                           maxLines: 4,
+                          onTapOutside: (_) => FocusScope.of(context).unfocus(),
                           textInputAction: TextInputAction.newline,
                           style: const TextStyle(
                             color: Colors.white,
@@ -9923,6 +9931,15 @@ out center tags;
                         ),
                       ),
                     ),
+                    if (MediaQuery.of(context).viewInsets.bottom > 0)
+                      IconButton(
+                        tooltip: 'Klavyeyi kapat',
+                        onPressed: () => FocusScope.of(context).unfocus(),
+                        icon: const Icon(
+                          Icons.keyboard_hide_rounded,
+                          color: Colors.white70,
+                        ),
+                      ),
                     const SizedBox(width: 10),
                     CircleAvatar(
                       radius: 22,
@@ -9950,6 +9967,8 @@ out center tags;
     final visibleMessages = _visiblePublicFeedMessages;
     return ListView.builder(
       controller: _publicChatScrollController,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       itemCount: visibleMessages.length,
       itemBuilder: (context, index) {
@@ -10507,9 +10526,8 @@ out center tags;
       _showTrackingMessage('Oda açmak için giriş yapmalısınız.');
       return;
     }
-    final roomLimit = _isProUser ? _proRoomLimit : _dailyRoomLimit;
-    if (!_canManageExploreHighlights && _roomsCreatedToday >= roomLimit) {
-      _showProUpgradeModal();
+    if (!_canManageExploreHighlights && _roomsCreatedToday >= _dailyRoomLimit) {
+      _showTrackingMessage('Günlük oda oluşturma hakkınız doldu.');
       return;
     }
 
@@ -10575,15 +10593,8 @@ out center tags;
                 child: Text(
                   _canManageExploreHighlights
                       ? 'Yönetici hesabı: sınırsız oda açma'
-                      : _isProUser
-                      ? '✨ Navora Pro günlük oda hakkı: $_roomsCreatedToday / $_proRoomLimit'
                       : 'Günlük oda hakkı: $_roomsCreatedToday / $_dailyRoomLimit',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: _isProUser
-                        ? const Color(0xFFFFD4A6)
-                        : Colors.grey.shade400,
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
                 ),
               ),
               const SizedBox(height: 16),
@@ -10844,7 +10855,9 @@ out center tags;
                                   error is FirebaseFunctionsException &&
                                   error.code == 'resource-exhausted';
                               if (quotaExceeded) {
-                                _showProUpgradeModal();
+                                _showTrackingMessage(
+                                  'Günlük oda oluşturma hakkınız doldu.',
+                                );
                               } else if (error is FirebaseFunctionsException &&
                                   error.code == 'unauthenticated') {
                                 _showTrackingMessage(
@@ -11504,305 +11517,6 @@ out center tags;
     );
   }
 
-  void _showProUpgradeModal() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF191919),
-      barrierColor: Colors.black,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Container(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.82,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF8A3D).withValues(alpha: 0.18),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: const Color(0xFFFF8A3D),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFFF8A3D).withValues(alpha: 0.18),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.workspace_premium_rounded,
-                  color: Color(0xFFFFB066),
-                  size: 36,
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Navora Pro',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _isProUser
-                    ? 'Navora Pro üyeliğin aktif. Ayrıcalıklarını kullanabilirsin.'
-                    : 'Satın alma mağaza ve sunucu doğrulaması tamamlandığında açılacak.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Colors.white70),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1B1B1B),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: const Color(0xFFFF8A3D).withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    _buildPlanComparisonRow(
-                      'Standart Hesap',
-                      'AI: 3 / gün\nOda: 3 / gün',
-                      isPro: false,
-                    ),
-                    const SizedBox(height: 12),
-                    _buildPlanComparisonRow(
-                      'Pro Hesap',
-                      'AI: 10 / gün\nOda: 10 / gün',
-                      isPro: true,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              if (!_isProUser)
-                const Text(
-                  'Satın alma henüz etkin değil',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFFFFB066),
-                  ),
-                ),
-              if (!_isProUser) const SizedBox(height: 12),
-              if (_isProUser) ...[
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0xFFFF8A3D)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: () => _showTrackingMessage(
-                      'Abonelik yönetimi mağaza entegrasyonu tamamlandığında açılacak.',
-                    ),
-                    child: const Text(
-                      'Abonelik yönetimi yakında',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ] else
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6B00),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: () => _showTrackingMessage(
-                      'Pro satın alma henüz etkin değil.',
-                    ),
-                    child: const Text(
-                      'Satın alma yakında',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlanComparisonRow(
-    String label,
-    String details, {
-    required bool isPro,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isPro ? const Color(0xFF2A180D) : const Color(0xFF202020),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isPro
-              ? const Color(0xFFFF8A3D).withValues(alpha: 0.75)
-              : const Color(0xFF333333),
-          width: isPro ? 1.5 : 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: isPro ? const Color(0xFFFF8A3D) : Colors.grey.shade500,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: isPro ? const Color(0xFFFFB066) : Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  details,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.white70,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPremiumPlanBanner() {
-    return GestureDetector(
-      onTap: _showProUpgradeModal,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF1A120D), Color(0xFF24150D), Color(0xFF171717)],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFFF8A3D), width: 1.1),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFFF8A3D).withValues(alpha: 0.18),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -12,
-              bottom: -26,
-              child: Icon(
-                Icons.auto_awesome_rounded,
-                size: 110,
-                color: const Color(0xFFFF8A3D).withValues(alpha: 0.08),
-              ),
-            ),
-            Positioned(
-              right: 42,
-              top: -14,
-              child: Icon(
-                Icons.star_rounded,
-                size: 30,
-                color: const Color(0xFFFF8A3D).withValues(alpha: 0.18),
-              ),
-            ),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFF8A3D).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.workspace_premium_rounded,
-                    color: Color(0xFFFFB066),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Navora Pro',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Özel rota istatistikleri ve premium avantajlar',
-                        style: TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  color: Color(0xFFFFB066),
-                  size: 16,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildProfilePage() {
     final isGuest = FirebaseAuth.instance.currentUser == null;
     final bottomSafeInset = MediaQuery.viewPaddingOf(context).bottom;
@@ -11974,62 +11688,6 @@ out center tags;
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _isProUser
-                                          ? const Color(0xFF1A140D)
-                                          : const Color(0xFF171717),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: _isProUser
-                                            ? const Color(0xFFFFC76A)
-                                                  .withValues(alpha: 0.7)
-                                            : const Color(0xFF343434),
-                                      ),
-                                      boxShadow: _isProUser
-                                          ? [
-                                              BoxShadow(
-                                                color: const Color(0xFFFFB13B)
-                                                    .withValues(alpha: 0.22),
-                                                blurRadius: 10,
-                                                spreadRadius: 0.5,
-                                                offset: const Offset(0, 3),
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          _isProUser
-                                              ? Icons.workspace_premium_rounded
-                                              : Icons.person_outline_rounded,
-                                          size: 11,
-                                          color: _isProUser
-                                              ? const Color(0xFFFFD77A)
-                                              : Colors.white70,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _isProUser ? 'PRO' : 'STANDART',
-                                          style: TextStyle(
-                                            fontSize: 8.5,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.6,
-                                            color: _isProUser
-                                                ? const Color(0xFFFFE3A1)
-                                                : Colors.white70,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
                                 ],
                               ),
                               const SizedBox(height: 6),
@@ -12187,12 +11845,6 @@ out center tags;
             subtitle: 'Sorularınız ve önerileriniz için bize ulaşın',
             onTap: _showAboutSupportSheet,
           ),
-
-          const SizedBox(height: 20),
-
-          _buildPremiumPlanBanner(),
-
-          const SizedBox(height: 18),
 
           _buildProfileMenuItem(
             icon: isGuest ? Icons.login_rounded : Icons.logout_rounded,
@@ -17134,8 +16786,7 @@ out center tags;
     if (_isAiResponding || _isClearingAiChats) return;
     final text = _aiController.text.trim();
     if (text.isEmpty) return;
-    final aiLimit = _isProUser ? _proAiQueriesPerDay : _freeAiQueriesPerDay;
-    if (_freeAiQueriesUsedToday >= aiLimit) {
+    if (_aiQueriesUsedToday >= _aiQueriesPerDay) {
       _showTrackingMessage('Günlük yapay zeka soru hakkınız doldu.');
       return;
     }

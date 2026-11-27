@@ -66,9 +66,8 @@ class _ChatPageState extends State<ChatPage> {
       padding: const EdgeInsets.all(16),
       itemCount: 5,
       itemBuilder: (context, index) {
-        final isPro = index == 0;
-        final userName = isPro ? 'Vcan Özdemir' : 'Mehmet Demir';
-        final distanceText = isPro ? '420 m uzaklıkta' : '1.2 km uzaklıkta';
+        final userName = index == 0 ? 'Vcan Özdemir' : 'Mehmet Demir';
+        final distanceText = index == 0 ? '420 m uzaklıkta' : '1.2 km uzaklıkta';
 
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
@@ -92,26 +91,6 @@ class _ChatPageState extends State<ChatPage> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          if (isPro) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1A140D),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFFFD77A).withValues(alpha: 0.75)),
-                              ),
-                              child: const Text(
-                                'VIP',
-                                style: TextStyle(
-                                  color: Color(0xFFFFE3A1),
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -136,7 +115,7 @@ class _ChatPageState extends State<ChatPage> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: const [
-              ChatBubble(name: 'Caner', text: 'Herkese iyi yolculuklar!', isPro: true),
+              ChatBubble(name: 'Caner', text: 'Herkese iyi yolculuklar!'),
               ChatBubble(name: 'Zeynep', text: 'Bugün hava sürüş için harika.'),
             ],
           ),
@@ -193,12 +172,10 @@ class _ChatPageState extends State<ChatPage> {
 class ChatBubble extends StatelessWidget {
   final String name;
   final String text;
-  final bool isPro;
   const ChatBubble({
     super.key,
     required this.name,
     required this.text,
-    this.isPro = false,
   });
 
   @override
@@ -214,26 +191,6 @@ class ChatBubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFFF6B00))),
-              if (isPro) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1A140D),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFFFD77A).withValues(alpha: 0.75)),
-                  ),
-                  child: const Text(
-                    'VIP',
-                    style: TextStyle(
-                      color: Color(0xFFFFE3A1),
-                      fontSize: 8,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
           const SizedBox(height: 4),

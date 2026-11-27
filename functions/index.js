@@ -813,7 +813,7 @@ exports.reserveDailyQuota = onCall(PUBLIC_CALLABLE_OPTIONS, async (request) => {
     const usage = usageSnapshot.data() ?? {};
     const trustedUsage = usage.quota_version === 1;
     const isAdmin = kind === 'room' && request.auth.token.admin === true;
-    const quota = getDailyQuota(kind, request.auth.token.pro === true);
+    const quota = getDailyQuota(kind);
     const currentCount = trustedUsage ? safeCount(usage[quota.field]) : 0;
     const source = getQuotaReservationSource(
         isAdmin,
@@ -920,7 +920,7 @@ exports.cancelDailyQuotaReservation = onCall(
         .collection('daily_usage')
         .doc(reservation.date);
     const usageSnapshot = await transaction.get(usageReference);
-    const quota = getDailyQuota(reservation.kind, false);
+    const quota = getDailyQuota(reservation.kind);
     if (reservation.source === 'daily' && usageSnapshot.exists) {
       const usage = usageSnapshot.data();
       transaction.set(usageReference, {
@@ -1284,7 +1284,7 @@ async function cleanupExpiredQuotaReservations(db = getFirestore(), now = new Da
         transaction.get(usageReference),
       ]);
       if (!roomSnapshot?.exists) {
-        const quota = getDailyQuota(reservation.kind, false);
+        const quota = getDailyQuota(reservation.kind);
         if (reservation.source === 'daily' && usageSnapshot.exists) {
           const usage = usageSnapshot.data();
           transaction.set(usageReference, {

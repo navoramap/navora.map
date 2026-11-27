@@ -1,6 +1,6 @@
 const DAILY_LIMITS = {
-  room: { free: 3, pro: 10, field: 'rooms' },
-  ai: { free: 3, pro: 10, field: 'ai' },
+  room: { limit: 3, field: 'rooms' },
+  ai: { limit: 3, field: 'ai' },
 };
 
 function getDailyQuotaDate(date = new Date()) {
@@ -17,13 +17,10 @@ function getDailyQuotaDate(date = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function getDailyQuota(kind, isPro) {
+function getDailyQuota(kind) {
   const quota = DAILY_LIMITS[kind];
   if (!quota) throw new TypeError('Unsupported daily quota type.');
-  return {
-    ...quota,
-    limit: isPro ? quota.pro : quota.free,
-  };
+  return quota;
 }
 
 function getQuotaReservationSource(isAdmin, currentCount, limit) {
