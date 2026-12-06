@@ -24,8 +24,20 @@ import 'firebase_options.dart';
 
 part 'views/main_wrapper.dart';
 
+// Enables App Check debug in a home-screen-launchable iOS profile build.
+const _iosAppCheckDebugInProfile = bool.fromEnvironment(
+  'NAVORA_IOS_APPCHECK_DEBUG',
+  defaultValue: false,
+);
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (_iosAppCheckDebugInProfile && !kDebugMode && !kProfileMode) {
+    throw StateError(
+      'NAVORA_IOS_APPCHECK_DEBUG is only supported in debug or profile mode.',
+    );
+  }
 
   try {
     if (Firebase.apps.isEmpty) {
@@ -47,7 +59,8 @@ void main() async {
     );
   } else if (defaultTargetPlatform == TargetPlatform.iOS) {
     await FirebaseAppCheck.instance.activate(
-      appleProvider: kDebugMode
+      appleProvider:
+          (kDebugMode || (kProfileMode && _iosAppCheckDebugInProfile))
           ? AppleProvider.debug
           : AppleProvider.appAttestWithDeviceCheckFallback,
     );
