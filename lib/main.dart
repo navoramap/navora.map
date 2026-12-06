@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -74,6 +75,17 @@ void main() async {
     } catch (error) {
       debugPrint('Firebase App Check tokeni alınamadı: $error');
     }
+  }
+
+  if (defaultTargetPlatform == TargetPlatform.iOS &&
+      kProfileMode &&
+      _iosAppCheckDebugInProfile) {
+    final debugToken = await const MethodChannel('navora/app_check_debug')
+        .invokeMethod<String>('getDebugToken');
+    if (debugToken == null || debugToken.isEmpty) {
+      throw StateError('iOS App Check debug token alınamadı.');
+    }
+    debugPrint('NAVORA_IOS_APPCHECK_DEBUG_TOKEN=$debugToken');
   }
 
   if (defaultTargetPlatform == TargetPlatform.android ||
