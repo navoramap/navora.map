@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,14 +19,27 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'services/app_notification_service.dart';
+import 'views/onboarding/onboarding_page.dart';
 import 'views/home/home_page.dart';
 import 'views/navora_loading_screen.dart';
 import 'firebase_options.dart';
 
 part 'views/main_wrapper.dart';
 
+// Enables App Check debug in a home-screen-launchable iOS profile build.
+const _iosAppCheckDebugInProfile = bool.fromEnvironment(
+  'NAVORA_IOS_APPCHECK_DEBUG',
+  defaultValue: false,
+);
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (_iosAppCheckDebugInProfile && !kDebugMode && !kProfileMode) {
+    throw StateError(
+      'NAVORA_IOS_APPCHECK_DEBUG is only supported in debug or profile mode.',
+    );
+  }
 
   try {
     if (Firebase.apps.isEmpty) {
@@ -47,7 +61,8 @@ void main() async {
     );
   } else if (defaultTargetPlatform == TargetPlatform.iOS) {
     await FirebaseAppCheck.instance.activate(
-      appleProvider: kDebugMode
+      appleProvider:
+          (kDebugMode || (kProfileMode && _iosAppCheckDebugInProfile))
           ? AppleProvider.debug
           : AppleProvider.appAttestWithDeviceCheckFallback,
     );
@@ -61,6 +76,17 @@ void main() async {
     } catch (error) {
       debugPrint('Firebase App Check tokeni alınamadı: $error');
     }
+  }
+
+  if (defaultTargetPlatform == TargetPlatform.iOS &&
+      kProfileMode &&
+      _iosAppCheckDebugInProfile) {
+    final debugToken = await const MethodChannel('navora/app_check_debug')
+        .invokeMethod<String>('getDebugToken');
+    if (debugToken == null || debugToken.isEmpty) {
+      throw StateError('iOS App Check debug token alınamadı.');
+    }
+    debugPrint('NAVORA_IOS_APPCHECK_DEBUG_TOKEN=$debugToken');
   }
 
   if (defaultTargetPlatform == TargetPlatform.android ||

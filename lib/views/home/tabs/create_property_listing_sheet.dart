@@ -42,7 +42,6 @@ class _CreatePropertyListingSheetState
   String _listingType = 'kiralik';
   String _rooms = '2+1';
   LatLng? _selectedLocation;
-  bool _shareExactAddress = false;
   bool _isLocatingAddress = false;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -67,7 +66,6 @@ class _CreatePropertyListingSheetState
     if (latitude != null && longitude != null) {
       _selectedLocation = LatLng(latitude, longitude);
     }
-    _shareExactAddress = true;
     _existingPhotoUrls.addAll(
       (listing['photo_urls'] as List<dynamic>? ?? const []).whereType<String>(),
     );
@@ -230,12 +228,6 @@ class _CreatePropertyListingSheetState
     if (selectedLocation == null) {
       setState(() {
         _errorMessage = 'Önce açık adresi haritada pin ile doğrulamalısın.';
-      });
-      return;
-    }
-    if (!_shareExactAddress) {
-      setState(() {
-        _errorMessage = 'Açık adresinin ilanda gösterilmesini onaylamalısın.';
       });
       return;
     }
@@ -570,30 +562,6 @@ class _CreatePropertyListingSheetState
                                   ? 'Adresi haritada doğrula'
                                   : 'Konum seçildi · değiştir',
                             ),
-                          ),
-                        ),
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          value: _shareExactAddress,
-                          activeColor: const Color(0xFFFF7A00),
-                          checkColor: Colors.white,
-                          onChanged: _isSubmitting
-                              ? null
-                              : (value) => setState(
-                                  () => _shareExactAddress = value ?? false,
-                                ),
-                          title: const Text(
-                            'Açık adresim ve tam konumum ilan detayında herkese gösterilsin.',
-                            style: TextStyle(
-                              color: _textColor,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: const Text(
-                            'Harita pini girdiğin açık adrese göre yerleştirilir.',
-                            style: TextStyle(color: _mutedColor, fontSize: 12),
                           ),
                         ),
                         const SizedBox(height: 18),

@@ -305,7 +305,12 @@ exports.reviewChatMessageReport = onCall(
         if (action === 'delete') {
           const messageReference = report.message_type === 'public'
             ? db.collection('public_chat_messages').doc(report.message_id)
-            : db.collection('chat_rooms')
+            : report.message_type === 'listing'
+              ? db.collection('listing_conversations')
+                  .doc(report.room_id)
+                  .collection('messages')
+                  .doc(report.message_id)
+              : db.collection('chat_rooms')
                 .doc(report.room_id)
                 .collection('messages')
                 .doc(report.message_id);

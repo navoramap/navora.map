@@ -445,8 +445,13 @@ class _ChatMessageModerationPageState extends State<ChatMessageModerationPage> {
                                         'community_place_review' => 'Mekân yorumu',
                                         _ => 'İçerik',
                                       }} • İçerik sahibi: ${data['content_owner_uid'] ?? '-'}'
-                                    : '${data['message_type'] == 'public' ? 'Genel sohbet' : 'Oda: ${data['room_id'] ?? '-'}'}'
-                                          ' • Mesajı yazan: ${data['sender_id'] ?? '-'}',
+                                    : '${switch (data['message_type']) {
+                                            'public' => 'Genel sohbet',
+                                            'listing' => 'İlan sohbeti: ${data['listing_title'] ?? '-'}',
+                                            _ => 'Oda: ${data['room_id'] ?? '-'}',
+                                          }}'
+                                          ' • Mesajı yazan: ${data['sender_name'] ?? data['sender_id'] ?? '-'}'
+                                          ' (${data['sender_id'] ?? '-'})',
                                 style: const TextStyle(
                                   color: Color(0xFFB8B8B8),
                                   fontSize: 12,

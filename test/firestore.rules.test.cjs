@@ -21,7 +21,9 @@ const {
   getDocs,
   orderBy,
   query,
+  runTransaction,
   where,
+  writeBatch,
 } = require('firebase/firestore');
 
 const projectId = 'demo-navora';
@@ -181,7 +183,385 @@ beforeEach(async () => {
       doc(firestore, 'lost_pet_reports/lost-1'),
       validLostPetReport,
     );
+    await setDoc(
+      doc(firestore, 'pet_adoption_listings/adoption-1'),
+      validPetAdoptionListing,
+    );
   });
+});
+
+test('active listing chats are private to the listing owner and contact', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const owner = testEnvironment.authenticatedContext('owner').firestore();
+  const stranger = testEnvironment.authenticatedContext('stranger').firestore();
+  const conversation = doc(
+    visitor,
+    'listing_conversations/property_listings_rent-1_owner_visitor',
+  );
+  await assertSucceeds(
+    setDoc(conversation, {
+      listing_collection: 'property_listings',
+      listing_id: 'rent-1',
+      listing_title: activePropertyListing.title,
+      listing_price: activePropertyListing.price,
+      owner_uid: 'owner',
+      contact_uid: 'visitor',
+      participant_uids: ['owner', 'visitor'],
+      last_message: '',
+      last_message_sender_uid: '',
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    }),
+  );
+
+  await assertSucceeds(getDoc(doc(owner, conversation.path)));
+  await assertFails(getDoc(doc(stranger, conversation.path)));
+  await assertFails(
+    updateDoc(conversation, { owner_name: 'Forged owner name' }),
+  );
+  await assertSucceeds(
+    updateDoc(doc(owner, conversation.path), { owner_name: 'Owner' }),
+  );
+
+  const batch = writeBatch(visitor);
+  batch.set(doc(conversation, 'messages/first-message'), {
+    sender_uid: 'visitor',
+    sender_name: 'Visitor',
+    text: 'Merhaba, ilan hâlâ güncel mi?',
+    created_at: serverTimestamp(),
+  });
+  batch.update(conversation, {
+    last_message: 'Merhaba, ilan hâlâ güncel mi?',
+    last_message_sender_uid: 'visitor',
+    updated_at: serverTimestamp(),
+    contact_name: 'Visitor',
+    owner_hidden: false,
+    contact_hidden: false,
+  });
+  await assertSucceeds(batch.commit());
+  await assertFails(
+    getDoc(doc(stranger, `${conversation.path}/messages/first-message`)),
+  );
+  await assertFails(
+    setDoc(doc(stranger, `${conversation.path}/messages/outsider-message`), {
+      sender_uid: 'stranger',
+      text: 'Not allowed',
+      created_at: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(updateDoc(conversation, { contact_hidden: true }));
+  await assertFails(
+    updateDoc(doc(owner, conversation.path), { contact_hidden: true }),
+  );
+  await assertSucceeds(
+    updateDoc(doc(owner, conversation.path), { owner_hidden: true }),
+  );
+  await assertFails(updateDoc(conversation, { owner_hidden: true }));
+  await assertSucceeds(
+    updateDoc(doc(owner, conversation.path), {
+      owner_hidden: false,
+      contact_hidden: false,
+    }),
+  );
+
+  const deletableMessage = doc(
+    conversation,
+    'messages/visitor-delete',
+  );
+  await assertSucceeds(
+    setDoc(deletableMessage, {
+      sender_uid: 'visitor',
+      sender_name: 'Visitor',
+      text: 'This is my message.',
+      created_at: serverTimestamp(),
+    }),
+  );
+  await assertFails(deleteDoc(doc(owner, deletableMessage.path)));
+  await assertSucceeds(deleteDoc(deletableMessage));
+
+  await assertSucceeds(
+    setDoc(doc(owner, 'chat_message_reports/listing-report'), {
+      message_type: 'listing',
+      room_id: conversation.id,
+      message_id: 'first-message',
+      listing_title: activePropertyListing.title,
+      reported_by: 'owner',
+      sender_id: 'visitor',
+      sender_name: 'Visitor',
+      text: 'Merhaba, ilan hâlâ güncel mi?',
+      created_at: serverTimestamp(),
+      status: 'open',
+    }),
+  );
+  await assertFails(
+    setDoc(doc(visitor, 'chat_message_reports/self-report'), {
+      message_type: 'listing',
+      room_id: conversation.id,
+      message_id: 'first-message',
+      listing_title: activePropertyListing.title,
+      reported_by: 'visitor',
+      sender_id: 'visitor',
+      sender_name: 'Visitor',
+      text: 'Merhaba, ilan hâlâ güncel mi?',
+      created_at: serverTimestamp(),
+      status: 'open',
+    }),
+  );
+
+  const admin = testEnvironment.authenticatedContext('moderator', {
+    admin: true,
+  }).firestore();
+  const reports = await assertSucceeds(
+    getDocs(
+      query(
+        collection(admin, 'chat_message_reports'),
+        where('status', '==', 'open'),
+        orderBy('created_at'),
+      ),
+    ),
+  );
+  if (reports.size !== 1 || reports.docs[0].id !== 'listing-report') {
+    throw new Error('The admin inbox did not include the listing report');
+  }
+});
+
+test('contacts can create conversations transactionally and query their inbox', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const conversation = doc(
+    visitor,
+    'listing_conversations/property_listings_rent-1_owner_visitor',
+  );
+
+  await assertSucceeds(
+    runTransaction(visitor, async (transaction) => {
+      const existing = await transaction.get(conversation);
+      if (existing.exists()) return;
+      transaction.set(conversation, {
+        listing_collection: 'property_listings',
+        listing_id: 'rent-1',
+        listing_title: activePropertyListing.title,
+        listing_price: activePropertyListing.price,
+        owner_uid: 'owner',
+        contact_uid: 'visitor',
+        participant_uids: ['owner', 'visitor'],
+        last_message: '',
+        last_message_sender_uid: '',
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+      });
+    }),
+  );
+
+  const inbox = await assertSucceeds(
+    getDocs(
+      query(
+        collection(visitor, 'listing_conversations'),
+        where('participant_uids', 'array-contains', 'visitor'),
+      ),
+    ),
+  );
+  if (inbox.size !== 1 || inbox.docs[0].id !== conversation.id) {
+    throw new Error('The listing conversation inbox returned unexpected data');
+  }
+});
+
+test('muted users cannot send listing chat messages', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const conversation = doc(
+    visitor,
+    'listing_conversations/property_listings_rent-1_owner_visitor',
+  );
+  await assertSucceeds(
+    setDoc(conversation, {
+      listing_collection: 'property_listings',
+      listing_id: 'rent-1',
+      listing_title: activePropertyListing.title,
+      listing_price: activePropertyListing.price,
+      owner_uid: 'owner',
+      contact_uid: 'visitor',
+      participant_uids: ['owner', 'visitor'],
+      last_message: '',
+      last_message_sender_uid: '',
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    }),
+  );
+  await testEnvironment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'chat_user_moderation/visitor'), {
+      muted_until: Timestamp.fromDate(new Date(Date.now() + 60 * 60 * 1000)),
+      muted_by: 'moderator',
+      updated_at: now,
+    });
+  });
+
+  await assertFails(
+    setDoc(doc(conversation, 'messages/muted-message'), {
+      sender_uid: 'visitor',
+      sender_name: 'Visitor',
+      text: 'This message must be rejected.',
+      created_at: serverTimestamp(),
+    }),
+  );
+});
+
+test('conversation participants can save only their own profile name', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const owner = testEnvironment.authenticatedContext('owner').firestore();
+  const conversation = doc(
+    visitor,
+    'listing_conversations/property_listings_rent-1_owner_visitor',
+  );
+  await assertSucceeds(
+    setDoc(conversation, {
+      listing_collection: 'property_listings',
+      listing_id: 'rent-1',
+      listing_title: activePropertyListing.title,
+      owner_uid: 'owner',
+      contact_uid: 'visitor',
+      participant_uids: ['owner', 'visitor'],
+      last_message: '',
+      last_message_sender_uid: '',
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    }),
+  );
+
+  await assertSucceeds(
+    updateDoc(conversation, { contact_name: 'Visitor profile name' }),
+  );
+  await assertFails(
+    updateDoc(conversation, { owner_name: 'Forged owner name' }),
+  );
+  await assertSucceeds(
+    updateDoc(doc(owner, conversation.path), { owner_name: 'Owner profile name' }),
+  );
+  await assertFails(
+    updateDoc(doc(owner, conversation.path), {
+      contact_name: 'Forged visitor name',
+    }),
+  );
+});
+
+test('listing chats can be started for active pet listings only', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  for (const [collectionName, listingId, listing] of [
+    ['lost_pet_reports', 'lost-1', validLostPetReport],
+    ['pet_adoption_listings', 'adoption-1', validPetAdoptionListing],
+  ]) {
+    const conversation = doc(
+      visitor,
+      `listing_conversations/${collectionName}_${listingId}_owner_visitor`,
+    );
+    await assertSucceeds(
+      setDoc(conversation, {
+        listing_collection: collectionName,
+        listing_id: listingId,
+        listing_title: listing.pet_name,
+        owner_uid: 'owner',
+        contact_uid: 'visitor',
+        participant_uids: ['owner', 'visitor'],
+        last_message: '',
+        last_message_sender_uid: '',
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+      }),
+    );
+  }
+});
+
+test('listing chats reject owners, extra participants, and inactive listings', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const owner = testEnvironment.authenticatedContext('owner').firestore();
+  const invalidConversations = [
+    {
+      firestore: owner,
+      path: 'listing_conversations/property_listings_rent-1_owner_owner',
+      data: {
+        listing_collection: 'property_listings',
+        listing_id: 'rent-1',
+        listing_title: activePropertyListing.title,
+        owner_uid: 'owner',
+        contact_uid: 'owner',
+        participant_uids: ['owner', 'visitor'],
+      },
+    },
+    {
+      firestore: visitor,
+      path: 'listing_conversations/property_listings_rent-1_owner_visitor',
+      data: {
+        listing_collection: 'property_listings',
+        listing_id: 'rent-1',
+        listing_title: activePropertyListing.title,
+        owner_uid: 'owner',
+        contact_uid: 'visitor',
+        participant_uids: ['owner', 'visitor', 'stranger'],
+      },
+    },
+    {
+      firestore: visitor,
+      path: 'listing_conversations/property_listings_pending-1_owner_visitor',
+      data: {
+        listing_collection: 'property_listings',
+        listing_id: 'pending-1',
+        listing_title: activePropertyListing.title,
+        owner_uid: 'owner',
+        contact_uid: 'visitor',
+        participant_uids: ['owner', 'visitor'],
+      },
+    },
+    {
+      firestore: visitor,
+      path: 'listing_conversations/property_listings_rent-1_owner_visitor',
+      data: {
+        listing_collection: 'property_listings',
+        listing_id: 'rent-1',
+        listing_title: activePropertyListing.title,
+        listing_price: 1,
+        owner_uid: 'owner',
+        contact_uid: 'visitor',
+        participant_uids: ['owner', 'visitor'],
+      },
+    },
+  ];
+
+  for (const entry of invalidConversations) {
+    await assertFails(
+      setDoc(doc(entry.firestore, entry.path), {
+        ...entry.data,
+        last_message: '',
+        last_message_sender_uid: '',
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+      }),
+    );
+  }
+});
+
+test('signed-in users can read only published display names', async () => {
+  const owner = testEnvironment.authenticatedContext('owner').firestore();
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const profile = doc(owner, 'public_user_profiles/owner');
+  await assertSucceeds(
+    setDoc(profile, {
+      display_name: 'İlan Sahibi',
+      updated_at: serverTimestamp(),
+    }),
+  );
+  const result = await assertSucceeds(
+    getDoc(doc(visitor, 'public_user_profiles/owner')),
+  );
+  if (result.data()?.display_name !== 'İlan Sahibi') {
+    throw new Error('Public profile did not return the display name');
+  }
+  await assertFails(
+    setDoc(doc(visitor, 'public_user_profiles/owner'), {
+      display_name: 'Forged name',
+      updated_at: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    getDoc(doc(testEnvironment.unauthenticatedContext().firestore(), 'public_user_profiles/owner')),
+  );
 });
 
 test('signed-in users can query active lost pet reports', async () => {

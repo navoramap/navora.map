@@ -1,4 +1,6 @@
 import Flutter
+import FirebaseAppCheck
+import FirebaseCore
 import GoogleMaps
 import UIKit
 
@@ -23,5 +25,32 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    let appCheckDebugChannel = FlutterMethodChannel(
+      name: "navora/app_check_debug",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    appCheckDebugChannel.setMethodCallHandler { call, result in
+      guard call.method == "getDebugToken" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+
+      guard
+        let firebaseApp = FirebaseApp.app(),
+        let debugProvider = AppCheckDebugProvider(app: firebaseApp)
+      else {
+        result(
+          FlutterError(
+            code: "app_check_debug_unavailable",
+            message: "Firebase App Check debug provider is unavailable.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      result(debugProvider.currentDebugToken())
+    }
   }
 }

@@ -12,6 +12,7 @@ service cloud.firestore {
     // owned by owner_uid and visible to signed-in users.
     // public_routes/{routeId}: explicitly published, owner-managed routes.
     // chat_rooms/{roomId}: shared rooms owned by owner_id and member_ids.
+    // listing_conversations/{conversationId}: private two-person listing chats.
     // public_chat_messages/{messageId}: shared messages owned by senderId.
     // chat_message_reports/{reportId}: moderation reports owned by reported_by.
     // pet_adoption_listings/{listingId}: authenticated, owner-managed adoption
@@ -65,7 +66,18 @@ service cloud.firestore {
               && data.room_id != 'public'
               && exists(/databases/$(database)/documents/chat_rooms/$(data.room_id)/messages/$(data.message_id))
               && get(/databases/$(database)/documents/chat_rooms/$(data.room_id)/messages/$(data.message_id)).data.sender_id == data.sender_id
-              && get(/databases/$(database)/documents/chat_rooms/$(data.room_id)/messages/$(data.message_id)).data.text == data.text);
+              && get(/databases/$(database)/documents/chat_rooms/$(data.room_id)/messages/$(data.message_id)).data.text == data.text)
+          || (data.message_type == 'listing'
+              && exists(/databases/$(database)/documents/listing_conversations/$(data.room_id))
+              && request.auth.uid in get(/databases/$(database)/documents/listing_conversations/$(data.room_id)).data.participant_uids
+              && request.auth.uid != data.sender_id
+              && exists(/databases/$(database)/documents/listing_conversations/$(data.room_id)/messages/$(data.message_id))
+              && get(/databases/$(database)/documents/listing_conversations/$(data.room_id)/messages/$(data.message_id)).data.sender_uid == data.sender_id
+              && get(/databases/$(database)/documents/listing_conversations/$(data.room_id)/messages/$(data.message_id)).data.text == data.text
+              && (!('listing_title' in data)
+                  || get(/databases/$(database)/documents/listing_conversations/$(data.room_id)).data.listing_title == data.listing_title)
+              && (!('sender_name' in data)
+                  || get(/databases/$(database)/documents/listing_conversations/$(data.room_id)/messages/$(data.message_id)).data.sender_name == data.sender_name));
     }
 
     function validContentReportTarget(data) {
@@ -514,6 +526,26 @@ service cloud.firestore {
       }
     }
 
+    match /public_user_profiles/{uid} {
+      function validPublicProfile() {
+        return request.resource.data.keys().hasOnly([
+              'display_name', 'updated_at'
+            ])
+            && request.resource.data.keys().hasAll([
+              'display_name', 'updated_at'
+            ])
+            && request.resource.data.display_name is string
+            && request.resource.data.display_name.size() > 0
+            && request.resource.data.display_name.size() <= 120
+            && request.resource.data.updated_at is timestamp
+            && request.resource.data.updated_at == request.time;
+      }
+
+      allow read: if signedIn();
+      allow create, update: if isUser(uid) && validPublicProfile();
+      allow delete: if isUser(uid);
+    }
+
     match /property_listings/{listingId} {
       function isPropertyAdmin() {
         return signedIn() && request.auth.token.get('admin', false) == true;
@@ -875,6 +907,197 @@ service cloud.firestore {
       }
     }
 
+    match /listing_conversations/{conversationId} {
+      function activeListingMatches(data) {
+        return (data.listing_collection == 'property_listings'
+                && exists(/databases/$(database)/documents/property_listings/$(data.listing_id))
+                && get(/databases/$(database)/documents/property_listings/$(data.listing_id)).data.status == 'active'
+                && get(/databases/$(database)/documents/property_listings/$(data.listing_id)).data.owner_uid == data.owner_uid)
+            || (data.listing_collection == 'pet_adoption_listings'
+                && exists(/databases/$(database)/documents/pet_adoption_listings/$(data.listing_id))
+                && get(/databases/$(database)/documents/pet_adoption_listings/$(data.listing_id)).data.status == 'active'
+                && get(/databases/$(database)/documents/pet_adoption_listings/$(data.listing_id)).data.owner_uid == data.owner_uid)
+            || (data.listing_collection == 'lost_pet_reports'
+                && exists(/databases/$(database)/documents/lost_pet_reports/$(data.listing_id))
+                && get(/databases/$(database)/documents/lost_pet_reports/$(data.listing_id)).data.status == 'active'
+                && get(/databases/$(database)/documents/lost_pet_reports/$(data.listing_id)).data.owner_uid == data.owner_uid);
+      }
+
+      function validConversation(data) {
+        return data.keys().hasOnly([
+              'listing_collection', 'listing_id', 'listing_title',
+              'listing_price', 'owner_uid', 'owner_name', 'contact_uid',
+              'contact_name', 'participant_uids', 'last_message',
+              'last_message_sender_uid', 'created_at', 'updated_at'
+            ])
+            && data.keys().hasAll([
+              'listing_collection', 'listing_id', 'listing_title', 'owner_uid',
+              'contact_uid', 'participant_uids', 'last_message',
+              'last_message_sender_uid', 'created_at', 'updated_at'
+            ])
+            && data.listing_collection in [
+              'property_listings', 'pet_adoption_listings', 'lost_pet_reports'
+            ]
+            && data.listing_id is string
+            && data.listing_id.size() > 0
+            && data.listing_id.size() <= 256
+            && data.listing_title is string
+            && data.listing_title.size() <= 100
+            && (!('listing_price' in data)
+                || (data.listing_collection == 'property_listings'
+                    && data.listing_price is number
+                    && data.listing_price >= 0
+                    && data.listing_price <= 5000000000
+                    && get(/databases/$(database)/documents/property_listings/$(data.listing_id)).data.price == data.listing_price))
+            && data.owner_uid is string
+            && data.owner_uid.size() > 0
+            && data.owner_uid.size() <= 128
+            && optionalString(data, 'owner_name', 120)
+            && data.contact_uid is string
+            && data.contact_uid == request.auth.uid
+            && data.contact_uid.size() <= 128
+            && optionalString(data, 'contact_name', 120)
+            && data.owner_uid != data.contact_uid
+            && data.participant_uids is list
+            && data.participant_uids.size() == 2
+            && data.participant_uids.hasAll([data.owner_uid, data.contact_uid])
+            && data.last_message == ''
+            && data.last_message_sender_uid == ''
+            && data.created_at is timestamp
+            && data.created_at == request.time
+            && data.updated_at is timestamp
+            && data.updated_at == request.time
+            && activeListingMatches(data)
+            && (conversationId == data.listing_collection + '_' + data.listing_id + '_' + data.owner_uid + '_' + data.contact_uid
+                || conversationId == data.listing_collection + '_' + data.listing_id + '_' + data.contact_uid + '_' + data.owner_uid);
+      }
+
+      function validParticipantNameUpdates() {
+        return (!request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['owner_name'])
+                || (request.auth.uid == resource.data.owner_uid
+                    && request.resource.data.owner_name is string
+                    && request.resource.data.owner_name.size() > 0
+                    && request.resource.data.owner_name.size() <= 120))
+            && (!request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['contact_name'])
+                || (request.auth.uid == resource.data.contact_uid
+                    && request.resource.data.contact_name is string
+                    && request.resource.data.contact_name.size() > 0
+                    && request.resource.data.contact_name.size() <= 120));
+      }
+
+      function validMessageOrNameUpdate() {
+        return (request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny([
+                      'last_message', 'last_message_sender_uid', 'updated_at'
+                    ])
+                && request.resource.data.last_message is string
+                && request.resource.data.last_message.size() > 0
+                && request.resource.data.last_message.size() <= 2000
+                && request.resource.data.last_message_sender_uid == request.auth.uid
+                && request.resource.data.updated_at is timestamp
+                && request.resource.data.updated_at == request.time)
+            || (!request.resource.data.diff(resource.data).affectedKeys()
+                     .hasAny([
+                       'last_message', 'last_message_sender_uid', 'updated_at'
+                     ])
+                && request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny([
+                      'owner_name', 'contact_name', 'listing_price',
+                      'owner_hidden', 'contact_hidden'
+                    ]));
+      }
+
+      function validListingPriceUpdate() {
+        return !request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['listing_price'])
+            || (request.auth.uid == resource.data.contact_uid
+                && request.resource.data.listing_collection == 'property_listings'
+                && request.resource.data.listing_price is number
+                && request.resource.data.listing_price >= 0
+                && request.resource.data.listing_price <= 5000000000
+                && exists(/databases/$(database)/documents/property_listings/$(resource.data.listing_id))
+                && get(/databases/$(database)/documents/property_listings/$(resource.data.listing_id)).data.price == request.resource.data.listing_price);
+      }
+
+      function validConversationVisibilityUpdate() {
+        return (!request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['owner_hidden'])
+                || (request.resource.data.owner_hidden is bool
+                    && (!request.resource.data.owner_hidden
+                        || request.auth.uid == resource.data.owner_uid)))
+            && (!request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['contact_hidden'])
+                || (request.resource.data.contact_hidden is bool
+                    && (!request.resource.data.contact_hidden
+                        || request.auth.uid == resource.data.contact_uid)));
+      }
+
+      allow get: if signedIn()
+          && (!exists(
+                /databases/$(database)/documents/listing_conversations/$(conversationId)
+              )
+              || request.auth.uid in resource.data.participant_uids);
+      allow list: if signedIn()
+          && request.auth.uid in resource.data.participant_uids;
+      allow create: if signedIn()
+          && validConversation(request.resource.data);
+      allow update: if signedIn()
+          && request.auth.uid in resource.data.participant_uids
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'last_message', 'last_message_sender_uid', 'updated_at',
+            'owner_name', 'contact_name', 'listing_price',
+            'owner_hidden', 'contact_hidden'
+          ])
+          && validParticipantNameUpdates()
+          && validListingPriceUpdate()
+          && validConversationVisibilityUpdate()
+          && validMessageOrNameUpdate();
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function isConversationParticipant() {
+          return signedIn()
+              && exists(/databases/$(database)/documents/listing_conversations/$(conversationId))
+              && request.auth.uid in get(
+                /databases/$(database)/documents/listing_conversations/$(conversationId)
+              ).data.participant_uids;
+        }
+
+        function isNotMuted() {
+          return !exists(
+                /databases/$(database)/documents/chat_user_moderation/$(request.auth.uid)
+              )
+              || get(
+                /databases/$(database)/documents/chat_user_moderation/$(request.auth.uid)
+              ).data.muted_until <= request.time;
+        }
+
+        allow read: if isConversationParticipant();
+        allow create: if isConversationParticipant()
+            && isNotMuted()
+            && request.resource.data.keys().hasOnly([
+              'sender_uid', 'sender_name', 'text', 'created_at'
+            ])
+            && request.resource.data.keys().hasAll([
+              'sender_uid', 'sender_name', 'text', 'created_at'
+            ])
+            && request.resource.data.sender_uid == request.auth.uid
+            && request.resource.data.sender_name is string
+            && request.resource.data.sender_name.size() > 0
+            && request.resource.data.sender_name.size() <= 120
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 2000
+            && request.resource.data.created_at is timestamp
+            && request.resource.data.created_at == request.time;
+        allow update: if false;
+        allow delete: if isConversationParticipant()
+            && resource.data.sender_uid == request.auth.uid;
+      }
+    }
+
     match /community_places/{placeId} {
       function validCommunityPlace(data, ownerUid) {
         return data.keys().hasOnly([
@@ -1195,7 +1418,8 @@ service cloud.firestore {
           && request.resource.data.reported_by == request.auth.uid
           && request.resource.data.keys().hasOnly([
             'message_type', 'room_id', 'message_id', 'reported_by',
-            'sender_id', 'text', 'created_at', 'status'
+            'sender_id', 'sender_name', 'listing_title', 'text',
+            'created_at', 'status'
           ])
           && request.resource.data.keys().hasAll([
             'room_id', 'message_id', 'reported_by', 'sender_id', 'text',
@@ -1213,6 +1437,8 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
+          && optionalString(request.resource.data, 'sender_name', 120)
+          && optionalString(request.resource.data, 'listing_title', 100)
           && request.resource.data.created_at is timestamp
           && request.resource.data.created_at == request.time
           && request.resource.data.status == 'open'

@@ -9,6 +9,7 @@ class MainWrapper extends StatefulWidget {
 
 class _MainWrapperState extends State<MainWrapper> {
   bool _isLoggedIn = false;
+  bool _hasSeenOnboarding = false;
   bool _isSignUpMode = false;
   bool _isAuthLoading = false;
   bool _isCheckingSession = true;
@@ -98,6 +99,9 @@ Son güncelleme: 10.11.2026
   }
 
   Future<void> _restoreSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    final hasSeenOnboarding =
+        preferences.getBool('onboarding_seen_v1') ?? false;
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser != null) {
       var profileName = currentUser.displayName ?? '';
@@ -112,11 +116,15 @@ Son güncelleme: 10.11.2026
         }
       } catch (_) {}
 
+      if (profileName.trim().isEmpty) {
+        profileName = currentUser.email?.split('@').first ?? 'Kullanıcı';
+      }
+      await _syncPublicDisplayName(currentUser.uid, profileName);
+
       if (mounted) {
         setState(() {
-          _currentUserName = profileName.isEmpty
-              ? (currentUser.email?.split('@').first ?? 'Kullanıcı')
-              : profileName;
+          _hasSeenOnboarding = hasSeenOnboarding;
+          _currentUserName = profileName;
           _currentUserEmail = currentUser.email ?? '';
           _isLoggedIn = true;
         });
@@ -124,8 +132,36 @@ Son güncelleme: 10.11.2026
     }
 
     if (mounted) {
-      setState(() => _isCheckingSession = false);
+      setState(() {
+        _hasSeenOnboarding = hasSeenOnboarding;
+        _isCheckingSession = false;
+      });
     }
+  }
+
+  Future<void> _syncPublicDisplayName(String uid, String name) async {
+    final displayName = name.trim();
+    if (displayName.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('public_user_profiles')
+          .doc(uid)
+          .set({
+            'display_name': displayName.length > 120
+                ? displayName.substring(0, 120)
+                : displayName,
+            'updated_at': FieldValue.serverTimestamp(),
+          });
+    } catch (error) {
+      debugPrint('Herkese açık profil adı eşitlenemedi: $error');
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('onboarding_seen_v1', true);
+    if (!mounted) return;
+    setState(() => _hasSeenOnboarding = true);
   }
 
   Future<void> _handleAuth() async {
@@ -191,10 +227,15 @@ Son güncelleme: 10.11.2026
       final user = credential.user;
       if (user == null) return;
 
+      final displayName = user.displayName?.trim().isNotEmpty == true
+          ? user.displayName!.trim()
+          : _isSignUpMode
+          ? _nameController.text.trim()
+          : user.email?.split('@').first ?? 'Kullanıcı';
       if (_isSignUpMode) {
-        await user.updateDisplayName(_nameController.text.trim());
+        await user.updateDisplayName(displayName);
         await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'display_name': _nameController.text.trim(),
+          'display_name': displayName,
           'email': user.email,
           'phone': _phoneController.text.trim(),
           'gender_preference': _genderPreference,
@@ -204,14 +245,12 @@ Son güncelleme: 10.11.2026
           'created_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
+      await _syncPublicDisplayName(user.uid, displayName);
 
       if (!mounted) return;
 
       setState(() {
-        _currentUserName =
-            (user.displayName ?? _nameController.text.trim()).isNotEmpty
-            ? (user.displayName ?? _nameController.text.trim())
-            : (user.email?.split('@').first ?? 'Kullanıcı');
+        _currentUserName = displayName;
         _currentUserEmail = user.email ?? email;
         _isLoggedIn = true;
       });
@@ -537,9 +576,11 @@ Son güncelleme: 10.11.2026
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
+      final displayName = user.displayName ?? '$provider Kullanıcısı';
+      await _syncPublicDisplayName(user.uid, displayName);
       if (!mounted) return;
       setState(() {
-        _currentUserName = user.displayName ?? '$provider Kullanıcısı';
+        _currentUserName = displayName;
         _currentUserEmail = user.email ?? '';
         _isLoggedIn = true;
       });
@@ -603,6 +644,10 @@ Son güncelleme: 10.11.2026
           subtitle: 'Sana özel harita deneyimi yükleniyor.',
         ),
       );
+    }
+
+    if (!_hasSeenOnboarding) {
+      return OnboardingPage(onComplete: _completeOnboarding);
     }
 
     if (!_isLoggedIn) {

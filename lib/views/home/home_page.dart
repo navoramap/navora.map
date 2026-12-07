@@ -29,6 +29,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'search_page.dart';
 import 'room_chat_page.dart';
+import 'listing_chats_page.dart';
 import 'tabs/create_property_listing_sheet.dart';
 import 'tabs/create_lost_pet_report_sheet.dart';
 import 'tabs/create_community_place_sheet.dart';
@@ -1909,18 +1910,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             onPageChanged: (index) {
                               setSheetState(() => currentPhotoIndex = index);
                             },
-                            itemBuilder: (context, index) => Image.network(
-                              imageUrls[index],
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  const Center(
-                                    child: Icon(
-                                      Icons.broken_image_outlined,
-                                      color: Colors.white70,
-                                      size: 36,
+                            itemBuilder: (context, index) => GestureDetector(
+                              onTap: () =>
+                                  _showListingPhotoPreview(imageUrls[index]),
+                              child: Image.network(
+                                imageUrls[index],
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const Center(
+                                      child: Icon(
+                                        Icons.broken_image_outlined,
+                                        color: Colors.white70,
+                                        size: 36,
+                                      ),
                                     ),
-                                  ),
+                              ),
                             ),
                           ),
                           if (imageUrls.length > 1)
@@ -1993,6 +1998,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         fontSize: 12,
                       ),
                     ),
+                    if (!isOwner &&
+                        report['status'] == 'active' &&
+                        report['id'] != null &&
+                        (report['owner_uid']?.toString().isNotEmpty ??
+                            false)) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            unawaited(
+                              _openListingChat(
+                                listingCollection:
+                                    report['collection']?.toString() ??
+                                    'lost_pet_reports',
+                                listingId: report['id'].toString(),
+                                listingTitle: title,
+                                ownerUid: report['owner_uid'].toString(),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline_rounded),
+                          label: const Text('İlan sahibine mesaj gönder'),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Text(
                       report['description']?.toString() ?? '',
@@ -2038,6 +2070,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       )
                     else ...[
+                      if (phone.isNotEmpty) const SizedBox(height: 8),
                       if (phone.isNotEmpty)
                         SizedBox(
                           width: double.infinity,
@@ -2098,6 +2131,187 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openListingChat({
+    required String listingCollection,
+    required String listingId,
+    required String listingTitle,
+    required String ownerUid,
+    num? listingPrice,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showTrackingMessage('Mesaj göndermek için giriş yap veya kayıt ol.');
+      return;
+    }
+    if (ownerUid == user.uid) return;
+
+    try {
+      final conversation = await ListingConversationService.openOrCreate(
+        firestore: FirebaseFirestore.instance,
+        listingCollection: listingCollection,
+        listingId: listingId,
+        listingTitle: listingTitle,
+        ownerUid: ownerUid,
+        contactUid: user.uid,
+        contactName: _userName,
+        listingPrice: listingPrice,
+      );
+      if (!mounted) return;
+      final snapshot = await conversation.get();
+      if (!snapshot.exists || !mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ListingChatPage(
+            conversation: conversation,
+            conversationData: snapshot.data()!,
+            currentUserId: user.uid,
+            currentUserName: _userName,
+            onOpenListing: _openListingMapFromChat,
+          ),
+        ),
+      );
+    } catch (error) {
+      debugPrint('İlan sohbeti açılamadı: $error');
+      if (mounted) {
+        final message = error is FirebaseException
+            ? switch (error.code) {
+                'permission-denied' => 'Sohbet izni reddedildi. Firebase Firestore kurallarını yayınla.',
+                'unavailable' || 'deadline-exceeded' => 'Firebase bağlantısı kurulamadı. Bağlantını kontrol edip tekrar dene.',
+                _ => 'Sohbet açılamadı (Firebase: ${error.code}).',
+              }
+            : 'Sohbet açılamadı. Bağlantını kontrol edip tekrar dene.';
+        _showTrackingMessage(message);
+      }
+    }
+  }
+
+  Future<void> _openListingMapFromChat(
+    String listingCollection,
+    String listingId,
+  ) async {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (!mounted) return;
+
+    const listingCollections = {
+      'property_listings',
+      'pet_adoption_listings',
+      'lost_pet_reports',
+    };
+    if (!listingCollections.contains(listingCollection)) {
+      _showTrackingMessage('İlan bilgisi açılamadı.');
+      return;
+    }
+
+    Map<String, dynamic>? cachedListing;
+    final cachedListings = listingCollection == 'property_listings'
+        ? _propertyListings
+        : _lostPetReports;
+    for (final listing in cachedListings) {
+      if (listing['id']?.toString() == listingId &&
+          (listingCollection == 'property_listings' ||
+              listing['collection'] == listingCollection)) {
+        cachedListing = listing;
+        break;
+      }
+    }
+
+    Map<String, dynamic>? listingData = cachedListing;
+    if (listingData == null) {
+      try {
+        final document = await FirebaseFirestore.instance
+            .collection(listingCollection)
+            .doc(listingId)
+            .get();
+        if (document.exists) {
+          listingData = {
+            ...?document.data(),
+            'id': document.id,
+            'collection': listingCollection,
+          };
+        }
+      } catch (error) {
+        debugPrint('İlan haritada açılamadı: $error');
+        if (mounted) {
+          _showTrackingMessage('İlan bilgileri yüklenemedi. Tekrar deneyin.');
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    if (listingData == null) {
+      _showTrackingMessage('Bu ilan artık görüntülenemiyor.');
+      return;
+    }
+
+    final latitude = listingData['latitude'];
+    final longitude = listingData['longitude'];
+    if (latitude is! num ||
+        longitude is! num ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180) {
+      _showTrackingMessage('İlanın harita konumu bulunamadı.');
+      return;
+    }
+
+    final listing = <String, dynamic>{
+      ...listingData,
+      'id': listingId,
+      'collection': listingCollection,
+    };
+    final isProperty = listingCollection == 'property_listings';
+    setState(() {
+      _selectedIndex = 1;
+      _isFollowingCurrentPosition = false;
+      _propertyRoomFilters.clear();
+      _propertyMinimumPrice = null;
+      _propertyMaximumPrice = null;
+      _propertyCityFilter = null;
+      _propertyDistrictFilter = null;
+      if (isProperty) {
+        _isLostPetMapActive = false;
+        _activePropertyListingType = listing['listing_type']?.toString();
+        _mapLayerVisibility['properties'] = true;
+        if (listing['status'] == 'active') {
+          _propertyListings.removeWhere(
+            (item) => item['id']?.toString() == listingId,
+          );
+          _propertyListings.insert(0, listing);
+        }
+      } else {
+        _isLostPetMapActive = true;
+        _isPetAdoptionMode = listingCollection == 'pet_adoption_listings';
+        _activePropertyListingType = null;
+        _mapLayerVisibility[_isPetAdoptionMode ? 'adoptions' : 'lostPets'] =
+            true;
+        if (listing['status'] == 'active') {
+          _lostPetReports.removeWhere(
+            (item) =>
+                item['id']?.toString() == listingId &&
+                item['collection'] == listingCollection,
+          );
+          _lostPetReports.insert(0, listing);
+        }
+      }
+    });
+
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    try {
+      await _moveMapTo(LatLng(latitude.toDouble(), longitude.toDouble()), 16);
+    } catch (error) {
+      debugPrint('İlan konumuna gidilemedi: $error');
+      if (mounted) _showTrackingMessage('İlan konumuna gidilemedi.');
+    }
+    if (!mounted) return;
+    if (isProperty) {
+      _showPropertyListing(listing);
+    } else {
+      _showLostPetReport(listing);
+    }
+  }
+
   Future<void> _closePetListing(Map<String, dynamic> report) async {
     try {
       final isAdoption = report['collection'] == 'pet_adoption_listings';
@@ -2135,6 +2349,58 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return '${groups.join('.')} TL';
   }
 
+  void _showListingPhotoPreview(String imageUrl) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (previewContext) {
+        final size = MediaQuery.sizeOf(previewContext);
+        return Scaffold(
+          backgroundColor: Colors.black,
+          body: SafeArea(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: InteractiveViewer(
+                    minScale: 1,
+                    maxScale: 4,
+                    child: Image.network(
+                      imageUrl,
+                      width: size.width,
+                      height: size.height,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: Colors.white70,
+                              size: 48,
+                            ),
+                          ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    tooltip: 'Kapat',
+                    onPressed: () => Navigator.of(previewContext).pop(),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showPropertyListing(Map<String, dynamic> listing) {
     final listingId = listing['id']?.toString();
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -2149,9 +2415,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final district = listing['district']?.toString() ?? '';
     final city = listing['city']?.toString() ?? '';
     final address = listing['address']?.toString().trim() ?? '';
-    final location = address.isNotEmpty
-        ? address
-        : [district, city].where((part) => part.trim().isNotEmpty).join(', ');
+    final areaSquareMeters = listing['area_sqm'];
+    final rooms = listing['rooms']?.toString().trim() ?? '';
+    final location = [
+      address,
+      district,
+      city,
+    ].where((part) => part.trim().isNotEmpty).join(', ');
 
     showModalBottomSheet<void>(
       context: context,
@@ -2171,22 +2441,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(22),
                   ),
-                  child: Image.network(
-                    imageUrl,
-                    width: double.infinity,
-                    height: 210,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        const SizedBox(
-                          height: 150,
-                          child: Center(
-                            child: Icon(
-                              Icons.home_work_rounded,
-                              color: Color(0xFFFF7A00),
-                              size: 42,
+                  child: GestureDetector(
+                    onTap: () => _showListingPhotoPreview(imageUrl),
+                    child: Stack(
+                      children: [
+                        Image.network(
+                          imageUrl,
+                          width: double.infinity,
+                          height: 210,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox(
+                                height: 150,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.home_work_rounded,
+                                    color: Color(0xFFFF7A00),
+                                    size: 42,
+                                  ),
+                                ),
+                              ),
+                        ),
+                        const Positioned(
+                          right: 12,
+                          bottom: 12,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.zoom_out_map_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
                             ),
                           ),
                         ),
+                      ],
+                    ),
                   ),
                 ),
               Padding(
@@ -2223,6 +2518,85 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if ((areaSquareMeters is num && areaSquareMeters > 0) ||
+                        rooms.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 18,
+                        runSpacing: 8,
+                        children: [
+                          if (areaSquareMeters is num && areaSquareMeters > 0)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.square_foot_rounded,
+                                  color: Color(0xFFBDBDBD),
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${areaSquareMeters.toString()} m²',
+                                  style: const TextStyle(
+                                    color: Color(0xFFBDBDBD),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          if (rooms.isNotEmpty)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.meeting_room_rounded,
+                                  color: Color(0xFFBDBDBD),
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  rooms,
+                                  style: const TextStyle(
+                                    color: Color(0xFFBDBDBD),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (listing['status'] == 'active' &&
+                        listingId != null &&
+                        (listing['owner_uid']?.toString().isNotEmpty ??
+                            false) &&
+                        listing['owner_uid'] !=
+                            FirebaseAuth.instance.currentUser?.uid) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            unawaited(
+                              _openListingChat(
+                                listingCollection: 'property_listings',
+                                listingId: listingId,
+                                listingTitle:
+                                    listing['title']?.toString() ??
+                                    'Konut ilanı',
+                                ownerUid: listing['owner_uid'].toString(),
+                                listingPrice: listing['price'] is num
+                                    ? listing['price'] as num
+                                    : null,
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline_rounded),
+                          label: const Text('İlan sahibine mesaj gönder'),
+                        ),
+                      ),
+                    ],
                     if (location.isNotEmpty) ...[
                       const SizedBox(height: 9),
                       Row(
@@ -2261,7 +2635,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         listing['owner_uid'] !=
                             FirebaseAuth.instance.currentUser?.uid &&
                         listingId != null) ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 18),
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
@@ -7443,10 +7817,7 @@ out center tags;
   Future<void> _loadProfileData() async {
     await _refreshVerifiedEmail();
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      _showTrackingMessage('Oda oluşturmak için önce hesabına giriş yap.');
-      return;
-    }
+    if (user == null) return;
     _subscribeToUserProfile(user.uid);
 
     try {
@@ -9775,7 +10146,8 @@ out center tags;
                                     color: Colors.white,
                                   ),
                           ),
-                        if (_chatSubTab == 1)
+                        if (_chatSubTab == 1 &&
+                            FirebaseAuth.instance.currentUser != null)
                           SizedBox(
                             width: 36,
                             height: 36,
@@ -11518,7 +11890,8 @@ out center tags;
   }
 
   Widget _buildProfilePage() {
-    final isGuest = FirebaseAuth.instance.currentUser == null;
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final isGuest = currentUser == null;
     final bottomSafeInset = MediaQuery.viewPaddingOf(context).bottom;
 
     return SingleChildScrollView(
@@ -11778,6 +12151,23 @@ out center tags;
 
           if (!isGuest) ...[
             const SizedBox(height: 28),
+            _buildProfileMenuItem(
+              icon: Icons.mark_unread_chat_alt_rounded,
+              title: 'İlan mesajları',
+              subtitle: 'Emlak ve hayvan ilanlarındaki özel sohbetlerin',
+              onTap: () => unawaited(
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ListingChatsPage(
+                      currentUserId: currentUser.uid,
+                      currentUserName: _userName,
+                      onOpenListing: _openListingMapFromChat,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             _buildMyPropertyListings(),
           ],
 
@@ -16259,6 +16649,15 @@ out center tags;
                               'gender_preference': selectedGender,
                               'updated_at': FieldValue.serverTimestamp(),
                             }, SetOptions(merge: true));
+                        await FirebaseFirestore.instance
+                            .collection('public_user_profiles')
+                            .doc(user.uid)
+                            .set({
+                              'display_name': name.length > 120
+                                  ? name.substring(0, 120)
+                                  : name,
+                              'updated_at': FieldValue.serverTimestamp(),
+                            });
                       }
 
                       if (!mounted) return;

@@ -250,9 +250,29 @@ class _RoomChatPageState extends State<RoomChatPage> {
   }
 
   Future<void> _reportMessage(Map<String, dynamic> message) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Kişiyi şikayet et?'),
+        content: const Text('Bu kişinin mesajı oda yöneticilerine iletilecek.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Şikayet et'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     try {
       final messageId = message['_document_id']?.toString();
-      if (messageId == null || messageId.isEmpty) {
+      final senderId = message['sender_id']?.toString() ?? '';
+      if (messageId == null || messageId.isEmpty || senderId.isEmpty) {
         throw StateError('Mesajın kimliği bulunamadı.');
       }
       await FirebaseFirestore.instance.collection('chat_message_reports').add({
@@ -260,7 +280,8 @@ class _RoomChatPageState extends State<RoomChatPage> {
         'room_id': widget.roomId,
         'message_id': messageId,
         'reported_by': widget.userId,
-        'sender_id': message['sender_id']?.toString() ?? '',
+        'sender_id': senderId,
+        'sender_name': message['sender']?.toString() ?? 'Kullanıcı',
         'text': message['text']?.toString() ?? '',
         'created_at': FieldValue.serverTimestamp(),
         'status': 'open',
@@ -274,6 +295,60 @@ class _RoomChatPageState extends State<RoomChatPage> {
         AppNotificationService.show('Şikayet gönderilemedi. Tekrar deneyin.');
       }
     }
+  }
+
+  Future<void> _showRoomMessageActions({
+    required Map<String, dynamic> message,
+    required String senderId,
+    required String senderName,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (senderId != widget.userId)
+              ListTile(
+                leading: const Icon(
+                  Icons.flag_outlined,
+                  color: Colors.redAccent,
+                ),
+                title: const Text('Kişiyi şikayet et'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(_reportMessage(message));
+                },
+              ),
+            if (senderId != widget.userId)
+              ListTile(
+                leading: const Icon(Icons.block_outlined),
+                title: const Text('Kullanıcıyı engelle'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(_blockUser(senderId, senderName));
+                },
+              ),
+            if (_canModerate)
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: Colors.redAccent,
+                ),
+                title: const Text('Mesajı sil'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  final messageId = message['_document_id']?.toString() ?? '';
+                  if (messageId.isNotEmpty) {
+                    unawaited(_deleteMessage(messageId));
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showRoomManagement() async {
@@ -616,6 +691,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
       appBar: AppBar(
         backgroundColor: const Color(0xFFFF6B00),
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         title: Text(widget.roomName),
         elevation: 0,
         actions: [
@@ -631,197 +707,204 @@ class _RoomChatPageState extends State<RoomChatPage> {
         child: Column(
           children: [
             Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: roomReference
-                    .collection('messages')
-                    .orderBy('created_at')
-                    .snapshots(),
-                builder: (context, snapshot) {
-                  final serverMessages =
-                      <MapEntry<int, Map<String, dynamic>>>[];
-                  final documents =
-                      snapshot.data?.docs ??
-                      const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
-                  for (var index = 0; index < documents.length; index++) {
-                    final document = documents[index];
-                    final senderId =
-                        document.data()['sender_id']?.toString() ?? '';
-                    if (_blockedUserIds.contains(senderId)) continue;
-                    serverMessages.add(
-                      MapEntry(index, {
-                        ...document.data(),
-                        '_document_id': document.id,
-                      }),
-                    );
-                  }
-
-                  final pendingMessages = _pendingRoomMessages.where((message) {
-                    final localTempId = message['_localTempId']?.toString();
-                    if (localTempId == null || localTempId.isEmpty) {
-                      return false;
-                    }
-                    final senderId = message['sender_id']?.toString() ?? '';
-                    final text = message['text']?.toString() ?? '';
-                    return !serverMessages.any((entry) {
-                      final incoming = entry.value;
-                      return (incoming['sender_id']?.toString() ?? '') ==
-                              senderId &&
-                          (incoming['text']?.toString() ?? '') == text;
-                    });
-                  }).toList();
-
-                  final validMessages = <MapEntry<int, Map<String, dynamic>>>[
-                    ...serverMessages,
-                    ...pendingMessages.asMap().entries.map((entry) {
-                      return MapEntry(
-                        entry.key + serverMessages.length,
-                        Map<String, dynamic>.from(entry.value),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusScope.of(context).unfocus(),
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: roomReference
+                      .collection('messages')
+                      .orderBy('created_at')
+                      .snapshots(),
+                  builder: (context, snapshot) {
+                    final serverMessages =
+                        <MapEntry<int, Map<String, dynamic>>>[];
+                    final documents =
+                        snapshot.data?.docs ??
+                        const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+                    for (var index = 0; index < documents.length; index++) {
+                      final document = documents[index];
+                      final senderId =
+                          document.data()['sender_id']?.toString() ?? '';
+                      if (_blockedUserIds.contains(senderId)) continue;
+                      serverMessages.add(
+                        MapEntry(index, {
+                          ...document.data(),
+                          '_document_id': document.id,
+                        }),
                       );
-                    }),
-                  ];
-
-                  if (validMessages.isEmpty) {
-                    return const Center(
-                      child: Text('Bu odada henüz mesaj yok.'),
-                    );
-                  }
-
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (_roomChatWasAtBottom || validMessages.isEmpty) {
-                      _scrollRoomChatToBottom();
                     }
-                  });
 
-                  return Stack(
-                    children: [
-                      ListView.builder(
-                        controller: _scrollController,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-                        itemCount: validMessages.length,
-                        itemBuilder: (context, index) {
-                          final entry = validMessages[index];
-                          final message = entry.value;
-                          final isPendingLocalMessage =
-                              message['_localTempId'] != null;
-                          final senderId =
-                              message['sender_id']?.toString() ?? '';
-                          final isMe = senderId == widget.userId;
-                          final senderName =
-                              message['sender']?.toString() ?? 'Kullanıcı';
-                          return Align(
-                            alignment: isMe
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Flexible(
-                                  child: Container(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 320,
-                                    ),
-                                    margin: const EdgeInsets.only(bottom: 10),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 11,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isMe
-                                          ? const Color(0xFFFF6B00)
-                                          : const Color(0xFF1B1B1B),
-                                      borderRadius: BorderRadius.circular(16),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.05,
-                                          ),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              senderName,
+                    final pendingMessages = _pendingRoomMessages.where((
+                      message,
+                    ) {
+                      final localTempId = message['_localTempId']?.toString();
+                      if (localTempId == null || localTempId.isEmpty) {
+                        return false;
+                      }
+                      final senderId = message['sender_id']?.toString() ?? '';
+                      final text = message['text']?.toString() ?? '';
+                      return !serverMessages.any((entry) {
+                        final incoming = entry.value;
+                        return (incoming['sender_id']?.toString() ?? '') ==
+                                senderId &&
+                            (incoming['text']?.toString() ?? '') == text;
+                      });
+                    }).toList();
+
+                    final validMessages = <MapEntry<int, Map<String, dynamic>>>[
+                      ...serverMessages,
+                      ...pendingMessages.asMap().entries.map((entry) {
+                        return MapEntry(
+                          entry.key + serverMessages.length,
+                          Map<String, dynamic>.from(entry.value),
+                        );
+                      }),
+                    ];
+
+                    if (validMessages.isEmpty) {
+                      return const Center(
+                        child: Text('Bu odada henüz mesaj yok.'),
+                      );
+                    }
+
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (_roomChatWasAtBottom || validMessages.isEmpty) {
+                        _scrollRoomChatToBottom();
+                      }
+                    });
+
+                    return Stack(
+                      children: [
+                        ListView.builder(
+                          controller: _scrollController,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                          itemCount: validMessages.length,
+                          itemBuilder: (context, index) {
+                            final entry = validMessages[index];
+                            final message = entry.value;
+                            final isPendingLocalMessage =
+                                message['_localTempId'] != null;
+                            final senderId =
+                                message['sender_id']?.toString() ?? '';
+                            final isMe = senderId == widget.userId;
+                            final storedSenderName =
+                                message['sender']?.toString().trim() ?? '';
+                            final senderName = storedSenderName.isEmpty
+                                ? 'Kullanıcı'
+                                : storedSenderName;
+                            final canOpenActions =
+                                !isPendingLocalMessage &&
+                                (senderId.isNotEmpty &&
+                                        senderId != widget.userId ||
+                                    _canModerate && senderId == widget.userId);
+                            return Align(
+                              alignment: isMe
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: GestureDetector(
+                                onLongPress: canOpenActions
+                                    ? () => _showRoomMessageActions(
+                                        message: message,
+                                        senderId: senderId,
+                                        senderName: senderName,
+                                      )
+                                    : null,
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(context).width * 0.78,
+                                  ),
+                                  margin: const EdgeInsets.only(bottom: 9),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isMe
+                                        ? const Color(0xFF713B1D)
+                                        : Theme.of(context)
+                                              .colorScheme
+                                              .surfaceContainer,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 10,
+                                            backgroundColor: isMe
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.18,
+                                                  )
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                      .withValues(alpha: 0.18),
+                                            child: Text(
+                                              senderName
+                                                  .trim()
+                                                  .substring(0, 1)
+                                                  .toUpperCase(),
                                               style: TextStyle(
                                                 color: isMe
-                                                    ? Colors.white70
-                                                    : const Color(0xFFFF6B00),
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
+                                                    ? Colors.white
+                                                    : Theme.of(context)
+                                                          .colorScheme
+                                                          .primary,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          message['text']?.toString() ?? '',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 14,
                                           ),
+                                          const SizedBox(width: 7),
+                                          Flexible(
+                                            child: Text(
+                                              senderName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: isMe
+                                                    ? Colors.white
+                                                    : Theme.of(context)
+                                                          .colorScheme
+                                                          .primary,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 7),
+                                      Text(
+                                        message['text']?.toString() ?? '',
+                                        style: TextStyle(
+                                          color: isMe
+                                              ? Colors.white
+                                              : Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurface,
+                                          height: 1.35,
                                         ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (!isPendingLocalMessage &&
-                                    (senderId != widget.userId || _canModerate))
-                                  PopupMenuButton<String>(
-                                    icon: const Icon(
-                                      Icons.more_horiz_rounded,
-                                      size: 20,
-                                    ),
-                                    onSelected: (action) async {
-                                      if (action == 'delete') {
-                                        await _deleteMessage(
-                                          message['_document_id'].toString(),
-                                        );
-                                      }
-                                      if (action == 'report') {
-                                        await _reportMessage(message);
-                                      }
-                                      if (action == 'block') {
-                                        await _blockUser(senderId, senderName);
-                                      }
-                                    },
-                                    itemBuilder: (_) => [
-                                      if (_canModerate)
-                                        const PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('Mesajı sil'),
-                                        ),
-                                      if (senderId.isNotEmpty &&
-                                          senderId != widget.userId) ...[
-                                        const PopupMenuItem(
-                                          value: 'report',
-                                          child: Text('Şikayet et'),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'block',
-                                          child: Text('Kullanıcıyı engelle'),
-                                        ),
-                                      ],
+                                      ),
                                     ],
                                   ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  );
-                },
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
             AnimatedPadding(
@@ -840,7 +923,6 @@ class _RoomChatPageState extends State<RoomChatPage> {
                     Expanded(
                       child: TextField(
                         controller: _controller,
-                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendMessage(),
                         style: const TextStyle(
@@ -866,15 +948,6 @@ class _RoomChatPageState extends State<RoomChatPage> {
                         ),
                       ),
                     ),
-                    if (MediaQuery.of(context).viewInsets.bottom > 0)
-                      IconButton(
-                        tooltip: 'Klavyeyi kapat',
-                        onPressed: () => FocusScope.of(context).unfocus(),
-                        icon: const Icon(
-                          Icons.keyboard_hide_rounded,
-                          color: Colors.white70,
-                        ),
-                      ),
                     const SizedBox(width: 8),
                     CircleAvatar(
                       radius: 22,
