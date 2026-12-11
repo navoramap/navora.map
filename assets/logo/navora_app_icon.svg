@@ -1,45 +1,89 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg" x1="156" y1="146" x2="870" y2="880" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#091F2F"/>
-      <stop offset="1" stop-color="#0C2136"/>
+    <radialGradient id="bgGlow" cx="50%" cy="38%" r="65%" fx="50%" fy="35%">
+      <stop offset="0%" stop-color="#ff7b00"/>
+      <stop offset="45%" stop-color="#9e3b00"/>
+      <stop offset="80%" stop-color="#381400"/>
+      <stop offset="100%" stop-color="#140700"/>
+    </radialGradient>
+
+    <linearGradient id="pinGrad" x1="30%" y1="10%" x2="70%" y2="95%">
+      <stop offset="0%" stop-color="#ffa73b"/>
+      <stop offset="35%" stop-color="#ff6a00"/>
+      <stop offset="85%" stop-color="#e64500"/>
+      <stop offset="100%" stop-color="#cc3300"/>
     </linearGradient>
-    <linearGradient id="leftGrad" x1="250" y1="230" x2="735" y2="710" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#0E9BEA"/>
-      <stop offset="1" stop-color="#2C7BFF"/>
+
+    <linearGradient id="pinRim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffd180" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#ff8c1a" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#992600" stop-opacity="0.6"/>
     </linearGradient>
-    <linearGradient id="rightGrad" x1="416" y1="330" x2="808" y2="724" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#31D0FF"/>
-      <stop offset="1" stop-color="#16A9FF"/>
-    </linearGradient>
-    <linearGradient id="roadGrad" x1="260" y1="520" x2="770" y2="820" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1EBBFF"/>
-      <stop offset="1" stop-color="#1C7BFF"/>
-    </linearGradient>
-    <linearGradient id="whiteGrad" x1="416" y1="314" x2="624" y2="675" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F6FBFF"/>
-      <stop offset="1" stop-color="#EAF4FF"/>
-    </linearGradient>
+
+    <radialGradient id="holeGrad" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="75%" stop-color="#fff3e6"/>
+      <stop offset="100%" stop-color="#ffd9b3"/>
+    </radialGradient>
+
+    <radialGradient id="glassBubble" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.48"/>
+      <stop offset="60%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.12"/>
+    </radialGradient>
+
+    <filter id="dropShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#1a0600" flood-opacity="0.55"/>
+    </filter>
+
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#1a0600" flood-opacity="0.4"/>
+    </filter>
   </defs>
 
-  <rect x="0" y="0" width="1024" height="1024" rx="220" fill="url(#bg)"/>
+  <!-- Rounded Squircle App Icon Background -->
+  <rect x="0" y="0" width="1024" height="1024" rx="225" ry="225" fill="url(#bgGlow)"/>
 
-  <circle cx="512" cy="512" r="330" stroke="#42D7FF" stroke-opacity="0.9" stroke-width="34" stroke-linecap="round" stroke-dasharray="0 1380"/>
-  <path d="M248 655C345 566 447 515 683 547C708 550 728 567 728 589C728 610 710 626 685 629C497 657 398 708 280 798C255 819 220 811 208 780C194 745 210 698 248 655Z" fill="url(#leftGrad)"/>
-  <path d="M280 660C410 550 498 496 659 474C682 471 701 486 707 507C713 528 705 552 681 565C562 624 472 697 355 785C321 812 276 801 256 770C239 744 249 690 280 660Z" fill="url(#rightGrad)"/>
+  <!-- Left Top Glass Bubble (Chat) -->
+  <g filter="url(#softShadow)">
+    <circle cx="255" cy="495" r="132" fill="url(#glassBubble)" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+    <!-- Speech Bubble Icon -->
+    <path d="M 248 418 C 192 418 150 452 150 495 C 150 518 163 538 184 552 L 175 582 C 173 588 179 592 185 589 L 222 569 C 230 571 239 572 248 572 C 304 572 346 538 346 495 C 346 452 304 418 248 418 Z" fill="#ffffff" fill-opacity="0.95"/>
+    <circle cx="212" cy="495" r="13" fill="#b86b35"/>
+    <circle cx="262" cy="495" r="13" fill="#b86b35"/>
+  </g>
 
-  <path d="M238 706C303 630 398 559 480 532C496 527 507 516 507 500C507 482 495 468 476 468H468C343 468 265 497 196 554C161 586 139 627 139 676C139 706 158 734 189 740C208 744 220 733 238 706Z" fill="url(#leftGrad)"/>
+  <!-- Left Bottom Glass Bubble (Paw) -->
+  <g filter="url(#softShadow)">
+    <circle cx="315" cy="725" r="145" fill="url(#glassBubble)" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+    <!-- Paw Print Icon -->
+    <g fill="#ffffff" fill-opacity="0.95">
+      <!-- Main Pad -->
+      <path d="M 315 718 C 282 718 245 752 252 782 C 257 802 278 804 296 798 C 308 794 322 794 334 798 C 352 804 373 802 378 782 C 385 752 348 718 315 718 Z"/>
+      <!-- Toes -->
+      <ellipse cx="242" cy="705" rx="21" ry="28" transform="rotate(-25 242 705)"/>
+      <ellipse cx="288" cy="665" rx="21" ry="30" transform="rotate(-10 288 665)"/>
+      <ellipse cx="342" cy="665" rx="21" ry="30" transform="rotate(10 342 665)"/>
+      <ellipse cx="388" cy="705" rx="21" ry="28" transform="rotate(25 388 705)"/>
+    </g>
+  </g>
 
-  <path d="M513 248L666 388L521 682L495 724L469 682L323 388L513 248Z" fill="url(#whiteGrad)"/>
-  <path d="M513 318L602 455H515L429 455L513 318Z" fill="#DCEBFF" opacity="0.88"/>
+  <!-- Right Bottom Glass Bubble (Home) -->
+  <g filter="url(#softShadow)">
+    <circle cx="745" cy="695" r="145" fill="url(#glassBubble)" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+    <!-- House Icon -->
+    <path d="M 745 588 L 642 674 C 636 679 640 688 648 688 L 668 688 L 668 776 C 668 784 674 790 682 790 L 722 790 L 722 734 C 722 728 727 723 733 723 L 757 723 C 763 723 768 728 768 734 L 768 790 L 808 790 C 816 790 822 784 822 776 L 822 688 L 842 688 C 850 688 854 679 848 674 L 806 639 L 806 602 C 806 597 802 593 797 593 L 777 593 C 772 593 768 597 768 602 L 768 607 Z" fill="#ffffff" fill-opacity="0.95"/>
+    <!-- Window -->
+    <rect x="765" y="695" width="28" height="28" rx="4" fill="#9c5a30"/>
+  </g>
 
-  <path d="M518 760C463 721 422 711 302 711H232C176 711 132 748 132 796V818C132 868 173 909 224 909H500C551 909 566 864 540 835L518 760Z" fill="url(#roadGrad)"/>
-
-  <path d="M420 770L640 770" stroke="#F7FBFF" stroke-width="28" stroke-linecap="round"/>
-  <path d="M770 400C770 379 783 362 804 362H876C896 362 910 379 910 400V419C910 440 896 457 876 457H804C783 457 770 440 770 419V400Z" fill="#F0F8FF" fill-opacity="0.9"/>
-  <path d="M186 400C186 379 199 362 220 362H290C311 362 325 379 325 400V419C325 440 311 457 290 457H220C199 457 186 440 186 419V400Z" fill="#F0F8FF" fill-opacity="0.9"/>
-
-  <path d="M518 246V319" stroke="#0B2137" stroke-opacity="0.6" stroke-width="18" stroke-linecap="round"/>
-  <path d="M170 680L221 680" stroke="#F1F9FF" stroke-width="20" stroke-linecap="round" stroke-opacity="0.8"/>
-  <path d="M803 680L854 680" stroke="#F1F9FF" stroke-width="20" stroke-linecap="round" stroke-opacity="0.8"/>
+  <!-- Central Location Pin -->
+  <g filter="url(#dropShadow)">
+    <path d="M 512 155 C 375 155 268 262 268 398 C 268 548 446 742 496 815 C 504 826 520 826 528 815 C 578 742 756 548 756 398 C 756 262 649 155 512 155 Z" fill="url(#pinGrad)" stroke="url(#pinRim)" stroke-width="6"/>
+    <!-- Inner Pin Cutout Ring -->
+    <circle cx="512" cy="395" r="118" fill="#d93800" fill-opacity="0.45"/>
+    <!-- Center White Circle -->
+    <circle cx="512" cy="395" r="108" fill="url(#holeGrad)"/>
+  </g>
 </svg>
