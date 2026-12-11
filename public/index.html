@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="tr" class="scroll-smooth dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Navora Map — Şehrin Nabzını Haritada Yakala</title>
+  <meta name="description" content="Kiralık ve satılık evler, kayıp evcil hayvan ilanları, keşfedilmemiş mekanlar ve konum bazlı anlık sohbet odaları tek bir haritada. Navora Map'i hemen keşfet!" />
+  
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            navora: {
+              black: '#0D0E11',
+              dark: '#14151A',
+              card: '#191B21',
+              border: '#272A33',
+              orange: '#FF6B00',
+              orangeLight: '#FF852B',
+              orangeDark: '#E05D00',
+            }
+          },
+          animation: {
+            'pulse-slow': 'pulse 3.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'float': 'float 6s ease-in-out infinite',
+            'ping-slow': 'ping 2.8s cubic-bezier(0, 0, 0.2, 1) infinite',
+          },
+          keyframes: {
+            float: {
+              '0%, 100%': { transform: 'translateY(0px)' },
+              '50%': { transform: 'translateY(-12px)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Özel Harita Izgara ve Parlama Efektleri */
+    body {
+      background-color: #0D0E11;
+      color: #F4F4F6;
+      overflow-x: hidden;
+    }
+
+    .map-grid-bg {
+      background-image: 
+        linear-gradient(to right, rgba(255, 107, 0, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 107, 0, 0.05) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    .map-radar-glow {
+      background: radial-gradient(circle at center, rgba(255, 107, 0, 0.16) 0%, rgba(255, 107, 0, 0.03) 40%, transparent 70%);
+    }
+
+    .glass-card {
+      background: rgba(25, 27, 33, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .glass-card:hover {
+      border-color: rgba(255, 107, 0, 0.55);
+      box-shadow: 0 12px 40px -10px rgba(255, 107, 0, 0.22);
+      transform: translateY(-4px);
+    }
+
+    .orange-gradient-text {
+      background: linear-gradient(135deg, #FF9447 0%, #FF6B00 55%, #E05D00 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .orange-btn-glow {
+      box-shadow: 0 6px 24px -4px rgba(255, 107, 0, 0.5);
+    }
+
+    .orange-btn-glow:hover {
+      box-shadow: 0 10px 30px -3px rgba(255, 107, 0, 0.7);
+    }
+
+    /* Görseldeki Koyu Harita ve Hap Buton Stilleri */
+    .app-pill-outline {
+      background-color: #191A1F;
+      border: 1px solid #FF6B00;
+      transition: all 0.25s ease;
+    }
+
+    .app-pill-outline:hover {
+      background-color: #21232A;
+      box-shadow: 0 0 20px rgba(255, 107, 0, 0.22);
+    }
+
+    /* Özel Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0D0E11;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #272A33;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #FF6B00;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-navora-orange selection:text-white overflow-x-hidden">
+
+  <!-- ===================================================================== -->
+  <!-- SABİT ÜST NAVİGASYON ÇUBUĞU (HEADER)                                  -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-0 inset-x-0 z-50 bg-navora-black/85 backdrop-blur-xl border-b border-white/5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 sm:h-20">
+        
+        <!-- Marka Logosu -->
+        <a href="#home" onclick="navigateTo('home', event)" class="flex items-center gap-2.5 sm:gap-3 group shrink-0">
+          <div class="relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-navora-orange to-navora-orangeDark shadow-lg shadow-navora-orange/25 group-hover:scale-105 transition-transform">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21c-4.97-4.97-8-8.58-8-12a8 8 0 1 1 16 0c0 3.42-3.03 7.03-8 12z"/>
+              <circle cx="12" cy="9" r="2.8" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-display font-extrabold text-lg sm:text-xl tracking-tight text-white leading-none">
+              NAVORA <span class="text-navora-orange">MAP</span>
+            </span>
+            <span class="text-[10px] font-medium tracking-widest uppercase text-zinc-400 mt-0.5">Harita & Topluluk</span>
+          </div>
+        </a>
+
+        <!-- Masaüstü Menü Bağlantıları -->
+        <nav id="desktop-nav-links" class="hidden md:flex items-center gap-8 text-sm font-medium text-zinc-300">
+          <a href="#features" onclick="navigateToSection('features', event)" class="hover:text-navora-orange transition-colors">Özellikler</a>
+          <a href="#how-it-works" onclick="navigateToSection('how-it-works', event)" class="hover:text-navora-orange transition-colors">Nasıl Çalışır?</a>
+          <a href="#privacy-policy" onclick="navigateTo('privacy', event)" class="hover:text-navora-orange transition-colors flex items-center gap-1.5">
+            <span>Gizlilik Politikası</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-navora-orange/15 text-navora-orange border border-navora-orange/30">KVKK</span>
+          </a>
+        </nav>
+
+        <!-- Sağ Aksiyon Butonları (Gizlilik Sayfasında Geri Dön Butonu + Mobil Hamburger Menü) -->
+        <div class="flex items-center gap-2.5 sm:gap-3">
+          <button id="back-to-home-nav-btn" onclick="navigateTo('home', event)" class="hidden items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full app-pill-outline text-white text-xs sm:text-sm font-semibold">
+            <svg class="w-4 h-4 text-navora-orange shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            <span>Ana Sayfa</span>
+          </button>
+
+          <!-- Mobil Menü Aç/Kapat (Hamburger) Butonu -->
+          <button id="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Menüyü Aç veya Kapat" aria-expanded="false" class="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full app-pill-outline text-navora-orange focus:outline-none">
+            <svg id="menu-icon-open" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            <svg id="menu-icon-close" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobil Açılır Çekmece Menü (Dark & Orange) -->
+    <div id="mobile-menu" class="hidden md:hidden border-t border-navora-orange/20 bg-navora-dark/98 backdrop-blur-2xl px-4 pt-3 pb-5 space-y-2 shadow-2xl">
+      <a href="#features" onclick="navigateToSection('features', event); toggleMobileMenu(false)" class="flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium text-zinc-200 hover:bg-white/5 hover:text-navora-orange transition-colors">
+        <span>Özellikler</span>
+        <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      </a>
+      <a href="#how-it-works" onclick="navigateToSection('how-it-works', event); toggleMobileMenu(false)" class="flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium text-zinc-200 hover:bg-white/5 hover:text-navora-orange transition-colors">
+        <span>Nasıl Çalışır?</span>
+        <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      </a>
+      <a href="#privacy-policy" onclick="navigateTo('privacy', event); toggleMobileMenu(false)" class="flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-semibold text-navora-orange bg-navora-orange/10 border border-navora-orange/35 transition-colors">
+        <span>Gizlilik Politikası</span>
+        <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-navora-orange text-white font-bold">KVKK & Yasal</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- BÖLÜM 1: ANA SAYFA (LANDING PAGE VIEW)                                -->
+  <!-- ===================================================================== -->
+  <main id="landing-view" class="pt-16 sm:pt-20 overflow-x-hidden">
+    
+    <!-- HERO SECTION -->
+    <section id="home" class="relative overflow-hidden map-grid-bg pt-8 pb-16 sm:pt-12 sm:pb-20 lg:pt-16 lg:pb-28">
+      <!-- Arka Plan Turuncu Radar Işığı -->
+      <div class="absolute inset-0 map-radar-glow pointer-events-none"></div>
+      <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-[320px] sm:w-[650px] h-[260px] sm:h-[350px] bg-navora-orange/15 blur-[110px] sm:blur-[130px] rounded-full pointer-events-none"></div>
+
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 sm:gap-12 lg:gap-8 items-center">
+          
+          <!-- Sol Kolon: Başlık, Açıklama & Mağaza Butonları -->
+          <div class="lg:col-span-7 text-center lg:text-left">
+            <div class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-full app-pill-outline text-zinc-200 text-[11px] sm:text-sm font-semibold mb-5 sm:mb-6 max-w-full">
+              <span class="relative flex h-2 w-2 sm:h-2.5 sm:w-2.5 shrink-0">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-navora-orange opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 bg-navora-orange"></span>
+              </span>
+              <span class="truncate">Navora Map • Akıllı Harita & Topluluk Ağı</span>
+            </div>
+
+            <h1 class="font-display font-extrabold text-[1.95rem] xs:text-4xl sm:text-5xl lg:text-6xl tracking-tight text-white leading-[1.14] mb-5 sm:mb-6">
+              Nereye Gitmek İstersin? <br class="hidden sm:inline" />
+              <span class="orange-gradient-text">Şehri Haritada Keşfet.</span>
+            </h1>
+
+            <p class="text-zinc-300 text-sm sm:text-lg lg:text-xl leading-relaxed max-w-2xl mx-auto lg:mx-0 mb-7 sm:mb-8">
+              Çevrendeki <strong class="text-white font-semibold">kiralık ve satılık evleri</strong> gör, 
+              <strong class="text-white font-semibold">kayıp evcil hayvanlara</strong> umut ol veya yeni bir dost sahiplen. 
+              <strong class="text-white font-semibold">Keşfedilmemiş mekanları</strong> haritaya ekle, <strong class="text-white font-semibold">Navora AI</strong> ile rota oluştur ve 
+              harita üzerindeki <strong class="text-white font-semibold">sohbet odalarında</strong> toplulukla anında buluş!
+            </p>
+
+            <!-- App Store & Google Play Store İndirme Butonları -->
+            <div id="download" class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3.5 sm:gap-4 mb-8 sm:mb-10">
+              
+              <!-- Apple App Store Butonu -->
+              <a href="#app-store-link" onclick="handleStoreClick('App Store', event)" class="w-full sm:w-auto flex items-center justify-center sm:justify-start gap-3.5 px-6 sm:px-7 py-3.5 rounded-full bg-navora-orange hover:bg-navora-orangeLight text-white transition-all orange-btn-glow hover:scale-[1.02] active:scale-[0.99] group">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7 text-white shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.47C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.1 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.09 16.67C20.06 16.74 19.67 18.11 18.71 19.5ZM13 3.5C13.73 2.67 14.94 2.04 15.94 2C16.07 3.17 15.6 4.35 14.9 5.19C14.21 6.04 13.07 6.7 11.95 6.61C11.8 5.46 12.36 4.26 13 3.5Z"/>
+                </svg>
+                <div class="text-left">
+                  <div class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-white/90 leading-none">App Store'dan</div>
+                  <div class="text-base sm:text-lg font-bold text-white leading-tight mt-0.5">İndirin</div>
+                </div>
+              </a>
+
+              <!-- Google Play Store Butonu -->
+              <a href="#google-play-link" onclick="handleStoreClick('Google Play', event)" class="w-full sm:w-auto flex items-center justify-center sm:justify-start gap-3.5 px-6 sm:px-7 py-3.5 rounded-full app-pill-outline text-white transition-all hover:scale-[1.02] active:scale-[0.99] group">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7 shrink-0" viewBox="0 0 24 24" fill="none">
+                  <path d="M3.609 1.814L13.792 12 3.61 22.186a1.98 1.98 0 0 1-.61-1.434V3.248c0-.56.235-1.066.609-1.434z" fill="#38BDF8"/>
+                  <path d="M17.207 8.585L13.792 12l3.415 3.415 3.847-2.185c.78-.443.78-1.567 0-2.01l-3.847-2.635z" fill="#FBBF24"/>
+                  <path d="M3.609 22.186L13.792 12l3.415 3.415-11.96 6.793c-.58.33-1.25.276-1.638-.022z" fill="#F43F5E"/>
+                  <path d="M17.207 8.585L5.247 1.792c-.388-.298-1.058-.352-1.638-.022L13.792 12l3.415-3.415z" fill="#34D399"/>
+                </svg>
+                <div class="text-left">
+                  <div class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-zinc-400 leading-none">Google Play'den</div>
+                  <div class="text-base sm:text-lg font-bold text-white leading-tight mt-0.5">Edinin</div>
+                </div>
+              </a>
+
+            </div>
+
+            <!-- Hızlı Özellik Etiketleri -->
+            <div class="flex flex-wrap items-center justify-center lg:justify-start gap-2 sm:gap-2.5 text-[11px] sm:text-xs font-semibold">
+              <span class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-navora-card border border-white/10 text-zinc-300">
+                <span class="w-2 h-2 rounded-full bg-navora-orange shrink-0"></span>
+                Rota Oluştur & Mekân Ekle
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-navora-card border border-white/10 text-zinc-300">
+                <span class="w-2 h-2 rounded-full bg-navora-orange shrink-0"></span>
+                Kiralık / Satılık Ev
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-navora-card border border-white/10 text-zinc-300">
+                <span class="w-2 h-2 rounded-full bg-navora-orange shrink-0"></span>
+                Kayıp Dostlar & Sahiplendirme
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-navora-card border border-white/10 text-zinc-300">
+                <span class="w-2 h-2 rounded-full bg-navora-orange shrink-0"></span>
+                Navora AI & Sohbet Odaları
+              </span>
+            </div>
+          </div>
+
+          <!-- =============================================================== -->
+          <!-- SAĞ KOLON: IPHONE ÇERÇEVESİ VE İSTANBUL CANLI HARİTA EKRANI    -->
+          <!-- =============================================================== -->
+          <div class="lg:col-span-5 flex justify-center w-full px-1 sm:px-0">
+            <div class="relative w-full max-w-[330px] sm:max-w-[356px] animate-float">
+              <!-- Arka Plan Turuncu Hale -->
+              <div class="absolute -inset-3 sm:-inset-4 bg-gradient-to-tr from-navora-orange/25 via-transparent to-navora-orange/15 rounded-[3.2rem] blur-2xl"></div>
+              
+              <!-- iPhone Dış Titanyum Kasa -->
+              <div class="relative rounded-[2.8rem] sm:rounded-[3.2rem] bg-[#1C1D22] p-[8px] sm:p-[9px] shadow-[0_25px_70px_-15px_rgba(0,0,0,0.95)] ring-1 ring-white/20">
+                <!-- iPhone Fiziksel Yan Tuşlar (Masaüstünde görünür, dar mobilde taşma yapmaması için gizlenir) -->
+                <div class="hidden sm:block absolute -left-[3px] top-28 w-[3px] h-7 bg-[#2C2E36] rounded-l-sm"></div>
+                <div class="hidden sm:block absolute -left-[3px] top-40 w-[3px] h-12 bg-[#2C2E36] rounded-l-sm"></div>
+                <div class="hidden sm:block absolute -left-[3px] top-56 w-[3px] h-12 bg-[#2C2E36] rounded-l-sm"></div>
+                <div class="hidden sm:block absolute -right-[3px] top-44 w-[3px] h-16 bg-[#2C2E36] rounded-r-sm"></div>
+
+                <!-- iPhone İç Ekran Çerçevesi (Siyah Bezel) -->
+                <div class="relative rounded-[2.4rem] sm:rounded-[2.7rem] bg-[#16181D] border-[3px] border-black overflow-hidden">
+                  
+                  <!-- iOS Üst Durum Çubuğu (Saat + Dynamic Island + Sinyal/Wi-Fi/Pil) -->
+                  <div class="relative z-30 flex items-center justify-between px-5 sm:px-6 pt-2.5 sm:pt-3 pb-2 text-[11px] sm:text-[12px] text-white font-semibold bg-[#181A20]/95 select-none">
+                    <!-- Sol: iOS Saat -->
+                    <span class="tracking-tight font-bold">20:40</span>
+
+                    <!-- Orta: iPhone Dynamic Island -->
+                    <div class="w-20 sm:w-24 h-5 sm:h-6 bg-black rounded-full flex items-center justify-end px-2 shadow-inner border border-white/5">
+                      <span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-[#121629] ring-1 ring-indigo-400/30"></span>
+                    </div>
+
+                    <!-- Sağ: iOS Hücresel Sinyal, Wi-Fi ve Pil -->
+                    <div class="flex items-center gap-1 sm:gap-1.5">
+                      <svg class="w-3 sm:w-3.5 h-2.5 text-white" viewBox="0 0 16 11" fill="currentColor">
+                        <rect x="0" y="7" width="2.6" height="4" rx="0.8"/>
+                        <rect x="4" y="5" width="2.6" height="6" rx="0.8"/>
+                        <rect x="8" y="2.5" width="2.6" height="8.5" rx="0.8"/>
+                        <rect x="12" y="0" width="2.6" height="11" rx="0.8"/>
+                      </svg>
+                      <svg class="w-3 sm:w-3.5 h-2.5 text-white" viewBox="0 0 16 12" fill="currentColor">
+                        <path d="M8 9.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm-3.6-2.1a5.2 5.2 0 017.2 0l1.1-1.2a6.8 6.8 0 00-9.4 0l1.1 1.2zm-2.5-2.6a8.8 8.8 0 0112.2 0l1.1-1.2a10.4 10.4 0 00-14.4 0l1.1 1.2z"/>
+                      </svg>
+                      <div class="flex items-center">
+                        <div class="w-[18px] sm:w-[20px] h-[9px] sm:h-[10px] rounded-[3px] border border-white/60 p-[1.5px] flex items-center">
+                          <div class="w-full h-full bg-white rounded-[1.5px]"></div>
+                        </div>
+                        <div class="w-[1.5px] h-[3.5px] sm:h-[4px] bg-white/60 rounded-r-sm ml-[1px]"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Uygulama Harita Alanı (İstanbul Görünümü) -->
+                  <div class="relative h-[535px] sm:h-[575px] bg-[#1E2025] overflow-hidden select-none">
+                    
+                    <!-- İstanbul Karanlık Harita Dokusu (Boğaz, Köprüler ve Sokak Ağı SVG) -->
+                    <svg class="absolute inset-0 w-full h-full" viewBox="0 0 360 600" fill="none" preserveAspectRatio="xMidYMid slice">
+                      <!-- Kara Alanı -->
+                      <rect width="360" height="600" fill="#1F2127"/>
+                      
+                      <!-- Yeşil Park / Koruluk Alanları -->
+                      <path d="M125 140 L165 130 L175 170 L135 180 Z" fill="#1B2524" opacity="0.75"/>
+                      <path d="M275 180 L330 165 L345 220 L290 230 Z" fill="#1B2524" opacity="0.75"/>
+                      <path d="M250 405 L305 395 L315 445 L260 450 Z" fill="#1B2524" opacity="0.65"/>
+
+                      <!-- İstanbul Boğazı, Haliç ve Marmara Denizi -->
+                      <path d="M225 -10 C215 80, 205 160, 195 235 C185 295, 165 340, 140 375 C105 420, 45 445, -15 470 L-15 615 L255 615 C240 535, 225 475, 215 420 C205 360, 220 295, 232 230 C244 160, 255 75, 268 -10 Z" fill="#131924"/>
+                      <!-- Haliç Kolu -->
+                      <path d="M168 335 C135 315, 95 295, 45 270 L35 284 C88 310, 128 330, 158 352 Z" fill="#131924"/>
+
+                      <!-- Boğaz Kıyı Çizgileri -->
+                      <path d="M225 -10 C215 80, 205 160, 195 235 C185 295, 165 340, 140 375 C105 420, 45 445, -15 470" stroke="#2D3748" stroke-width="1.5"/>
+                      <path d="M268 -10 C255 75, 244 160, 232 230 C220 295, 205 360, 215 420 C225 475, 240 535, 255 615" stroke="#2D3748" stroke-width="1.5"/>
+
+                      <!-- Avrupa Yakası Ana Yollar & Sokak Ağı -->
+                      <g stroke="#323640" stroke-width="1.3">
+                        <path d="M180 60 L150 185 L125 295 L95 390"/>
+                        <path d="M40 130 L195 165"/>
+                        <path d="M20 215 L192 235"/>
+                        <path d="M75 180 L110 315 L65 415"/>
+                        <path d="M135 220 L175 245 L155 320"/>
+                        <path d="M35 335 L135 365"/>
+                        <path d="M90 80 L125 180 L85 250"/>
+                      </g>
+
+                      <!-- Anadolu Yakası Ana Yollar & Sokak Ağı -->
+                      <g stroke="#323640" stroke-width="1.3">
+                        <path d="M245 145 L355 130"/>
+                        <path d="M225 255 L355 275"/>
+                        <path d="M215 345 L355 360"/>
+                        <path d="M225 430 L355 470"/>
+                        <path d="M280 90 L265 250 L275 410 L315 530"/>
+                        <path d="M320 190 L305 350 L345 495"/>
+                      </g>
+
+                      <!-- 15 Temmuz Şehitler Köprüsü & Galata Köprüsü -->
+                      <line x1="192" y1="192" x2="238" y2="202" stroke="#FF6B00" stroke-width="2.2" stroke-opacity="0.75"/>
+                      <line x1="142" y1="322" x2="156" y2="338" stroke="#64748B" stroke-width="2"/>
+
+                      <!-- İstanbul İlçe & Cadde İsimleri -->
+                      <text x="112" y="122" fill="#9CA3AF" font-size="8.5" font-weight="600" letter-spacing="1.2">ŞİŞLİ</text>
+                      <text x="148" y="212" fill="#E5E7EB" font-size="9.5" font-weight="700">Beşiktaş</text>
+                      <text x="82" y="255" fill="#9CA3AF" font-size="8" transform="rotate(-12 82 255)">İstiklal Cd.</text>
+                      <text x="115" y="308" fill="#D1D5DB" font-size="8.5" font-weight="600">Karaköy</text>
+                      <text x="58" y="382" fill="#9CA3AF" font-size="8.5">Sultanahmet</text>
+                      <text x="200" y="275" fill="#64748B" font-size="7.5" font-weight="600" transform="rotate(78 200 275)" letter-spacing="1.5">İSTANBUL BOĞAZI</text>
+                      <text x="242" y="288" fill="#E5E7EB" font-size="9.5" font-weight="700">Üsküdar</text>
+                      <text x="248" y="392" fill="#F3F4F6" font-size="10.5" font-weight="800">Kadıköy</text>
+                      <text x="275" y="458" fill="#9CA3AF" font-size="8" transform="rotate(14 275 458)">Bağdat Cd.</text>
+                    </svg>
+
+                    <!-- ========================================================= -->
+                    <!-- ÜST ARAMA ÇUBUĞU ("Nereye gitmek istersin?")              -->
+                    <!-- ========================================================= -->
+                    <div class="relative z-20 px-3 pt-2">
+                      <div class="flex items-center justify-between h-10 sm:h-11 px-3.5 rounded-full bg-[#1C1D22]/95 border border-[#FF6B00] shadow-lg shadow-black/40">
+                        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                          <svg class="w-4 h-4 text-[#FF6B00] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+                            <circle cx="11" cy="11" r="7"/>
+                            <path stroke-linecap="round" d="M20 20l-3.5-3.5"/>
+                          </svg>
+                          <span id="app-search-placeholder" class="text-[12px] sm:text-[13px] text-zinc-400 font-normal truncate">Nereye gitmek istersin?</span>
+                        </div>
+                        <button onclick="triggerVoiceDemo()" title="Sesli Arama" class="p-1 text-[#FF6B00] hover:scale-110 transition-transform shrink-0">
+                          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <rect x="9" y="2" width="6" height="11" rx="3"/>
+                            <path stroke-linecap="round" d="M5 10a7 7 0 0 0 14 0M12 19v3"/>
+                          </svg>
+                        </button>
+                      </div>
+
+                      <!-- Hemen Altındaki İki Turuncu Hap Buton: "Rota Oluştur" & "Mekân Ekle" -->
+                      <div class="flex items-center gap-2 mt-2">
+                        <button onclick="selectAppAction('rota')" class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-[#FF6B00] hover:bg-[#FF852B] text-white text-[11px] font-semibold shadow-md shadow-[#FF6B00]/30 transition-all active:scale-95">
+                          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="6" cy="19" r="2"/>
+                            <circle cx="18" cy="5" r="2"/>
+                            <path d="M12 19h4.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H12"/>
+                          </svg>
+                          <span>Rota Oluştur</span>
+                        </button>
+
+                        <button onclick="selectAppAction('mekan')" class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-[#FF6B00] hover:bg-[#FF852B] text-white text-[11px] font-semibold shadow-md shadow-[#FF6B00]/30 transition-all active:scale-95">
+                          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 21c-4.5-4.5-7-7.8-7-11a7 7 0 1 1 14 0c0 3.2-2.5 6.5-7 11z"/>
+                            <path d="M12 7v6M9 10h6"/>
+                          </svg>
+                          <span>Mekân Ekle</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- ========================================================= -->
+                    <!-- HARİTA ÜZERİNDEKİ İSTANBUL PİNLERİ                        -->
+                    <!-- ========================================================= -->
+
+                    <!-- Pin 1: Galata / Karaköy Keşfedilmemiş Teras (Beyaz/Gri Damla Pin) -->
+                    <button onclick="selectMapPin('mekan')" class="absolute top-[41%] left-[37%] z-20 group focus:outline-none">
+                      <div class="w-7 h-7 rounded-full bg-white text-[#1E2025] flex items-center justify-center shadow-lg ring-2 ring-black/30 group-hover:scale-110 transition-transform">
+                        <svg class="w-3.5 h-3.5 text-zinc-700" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12 2L4 7v13h16V7l-8-5zm0 2.8L17 8v10H7V8l5-3.2z"/>
+                        </svg>
+                      </div>
+                    </button>
+
+                    <!-- Pin 2: Kadıköy Kiralık Ev İlanı (Mavi Yuvarlak Ev İkonu) -->
+                    <button onclick="selectMapPin('ev')" class="absolute top-[61%] left-[63%] z-20 group focus:outline-none">
+                      <span class="animate-ping-slow absolute -inset-1 rounded-full bg-blue-500/40"></span>
+                      <div class="relative w-9 h-9 rounded-full bg-[#1976D2] border-2 border-white text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition-transform">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                        </svg>
+                      </div>
+                    </button>
+
+                    <!-- Pin 3: Üsküdar Sahil Kayıp Dost İlanı -->
+                    <button onclick="selectMapPin('pet')" class="absolute top-[50%] left-[62%] z-20 group focus:outline-none">
+                      <div class="w-6 h-6 rounded-full bg-zinc-200 border-2 border-[#1E2025] flex items-center justify-center shadow-md group-hover:scale-110 transition-transform">
+                        <span class="w-2.5 h-2.5 rounded-full bg-navora-orange"></span>
+                      </div>
+                    </button>
+
+                    <!-- Pin 4: Beşiktaş Sohbet Odası Kümesi ("2" Rozetli Katman İkonu) -->
+                    <button onclick="selectMapPin('sohbet')" class="absolute top-[33%] left-[44%] z-20 group focus:outline-none">
+                      <div class="relative w-9 h-9 rounded-full bg-[#1565C0] border-2 border-white text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition-transform">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/>
+                        </svg>
+                        <span class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#1E2025] border border-white text-[9px] font-bold text-white flex items-center justify-center">2</span>
+                        <span class="absolute -bottom-1 -right-1 w-2.5 h-2.5 rounded-full bg-blue-400 border border-white"></span>
+                      </div>
+                    </button>
+
+                    <!-- ========================================================= -->
+                    <!-- SAĞ ALT HARİTA KONTROL BUTONLARI (Pusula, Katman, Konum)  -->
+                    <!-- ========================================================= -->
+                    <div class="absolute right-3 bottom-20 z-20 flex flex-col gap-2">
+                      <button onclick="showToast('İstanbul Kuzey yönüne hizalandı')" title="Pusula" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1C1D22]/95 border border-white/10 text-[#FF6B00] flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm3.2 6.8-2.1 5.3-5.3 2.1 2.1-5.3z"/>
+                        </svg>
+                      </button>
+
+                      <button onclick="showToast('Harita katmanları: Emlak, Pati, Sohbet')" title="Katmanlar" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1C1D22]/95 border border-white/10 text-[#FF6B00] flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/>
+                        </svg>
+                      </button>
+
+                      <button onclick="showToast('Konumunuz: İstanbul, Türkiye')" title="Konumum" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1C1D22]/95 border border-white/10 text-[#FF6B00] flex items-center justify-center shadow-lg hover:scale-105 transition-transform">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    <!-- Sol Alt Mini Bilgi Etiketi -->
+                    <div id="map-live-caption" class="absolute left-3 bottom-20 z-20 max-w-[185px] sm:max-w-[205px] px-2.5 sm:px-3 py-1.5 rounded-2xl bg-[#18191E]/95 border border-white/10 text-[10px] text-zinc-300 shadow-lg backdrop-blur-md">
+                      <span class="text-[#FF6B00] font-bold">İstanbul • Canlı:</span> Kadıköy'de yeni kiralık daire ilanı eklendi.
+                    </div>
+
+                    <!-- ========================================================= -->
+                    <!-- ALT YÜZEN NAVİGASYON BARI (Keşfet, Harita, AI, Sohbet, Profil) -->
+                    <!-- ========================================================= -->
+                    <div class="absolute inset-x-2.5 bottom-3 z-30">
+                      <div class="flex items-center justify-between px-1.5 py-1.5 rounded-full bg-[#18191E]/95 border border-white/10 shadow-2xl backdrop-blur-xl">
+                        
+                        <!-- 1. Keşfet -->
+                        <button onclick="switchBottomTab(this, 'Keşfet: İstanbul genelindeki ilanlar ve keşif noktaları listeleniyor.')" class="bottom-nav-tab flex-1 flex flex-col items-center justify-center py-1.5 rounded-full text-zinc-400 hover:text-white transition-all">
+                          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm3.1 6.9-1.9 4.8-4.8 1.9 1.9-4.8z"/>
+                          </svg>
+                          <span class="text-[8.5px] sm:text-[9px] font-medium">Keşfet</span>
+                        </button>
+
+                        <!-- 2. Harita (Varsayılan Aktif Turuncu Hap) -->
+                        <button onclick="switchBottomTab(this, 'Harita: İstanbul canlı katmanları aktif.')" class="bottom-nav-tab active-nav-tab flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 sm:px-2 rounded-full bg-[#FF6B00] text-white shadow-md shadow-[#FF6B00]/40 transition-all">
+                          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M15 4.5l-6-2.1-6 2.3v15.8l6-2.3 6 2.1 6-2.3V2.2l-6 2.3zm-6 12.1l-4 1.5V6.1l4-1.5v12zm6 1.6l-4-1.4V4.8l4 1.4v12zm4-1.5l-2 .8V5.5l2-.8v12z"/>
+                          </svg>
+                          <span class="text-[8.5px] sm:text-[9px] font-bold">Harita</span>
+                        </button>
+
+                        <!-- 3. Navora AI -->
+                        <button onclick="switchBottomTab(this, 'Navora AI: Sana özel İstanbul rota ve mekan önerileri hazırlanıyor.')" class="bottom-nav-tab flex-1 flex flex-col items-center justify-center py-1.5 rounded-full text-zinc-400 hover:text-white transition-all">
+                          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M11 2l1.8 4.6L17.5 8.5l-4.7 1.8L11 15l-1.8-4.7L4.5 8.5l4.7-1.9L11 2zm7 11l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5z"/>
+                          </svg>
+                          <span class="text-[8.5px] sm:text-[9px] font-medium">Navora AI</span>
+                        </button>
+
+                        <!-- 4. Sohbet -->
+                        <button onclick="switchBottomTab(this, 'Sohbet: Beşiktaş ve Kadıköy canlı sohbet odaları açık.')" class="bottom-nav-tab flex-1 flex flex-col items-center justify-center py-1.5 rounded-full text-zinc-400 hover:text-white transition-all">
+                          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M20 2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4V4c0-1.1-.9-2-2-2z"/>
+                          </svg>
+                          <span class="text-[8.5px] sm:text-[9px] font-medium">Sohbet</span>
+                        </button>
+
+                        <!-- 5. Profil -->
+                        <button onclick="switchBottomTab(this, 'Profil: İlanların ve favori İstanbul mekanların burada.')" class="bottom-nav-tab flex-1 flex flex-col items-center justify-center py-1.5 rounded-full text-zinc-400 hover:text-white transition-all">
+                          <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12zm0 2.2c-3 0-9 1.5-9 4.5V21h18v-2.3c0-3-6-4.5-9-4.5z"/>
+                          </svg>
+                          <span class="text-[8.5px] sm:text-[9px] font-medium">Profil</span>
+                        </button>
+
+                      </div>
+                    </div>
+
+                    <!-- iPhone Alt Home Indicator Çizgisi -->
+                    <div class="absolute bottom-1 inset-x-0 flex justify-center z-30 pointer-events-none">
+                      <div class="w-24 sm:w-28 h-1 rounded-full bg-white/75"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ÖZELLİKLER BÖLÜMÜ (FEATURES GRID)                                     -->
+    <!-- ===================================================================== -->
+    <section id="features" class="py-16 sm:py-20 lg:py-28 bg-navora-dark border-t border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
+          <span class="text-navora-orange font-semibold text-xs sm:text-sm uppercase tracking-widest">Tek Harita, Sınırsız Olanak</span>
+          <h2 class="font-display font-extrabold text-2xl sm:text-4xl lg:text-5xl text-white mt-3 mb-4">
+            Navora Map Neler Sunuyor?
+          </h2>
+          <p class="text-zinc-400 text-sm sm:text-lg">
+            Günlük hayatta ihtiyaç duyduğun ilanları, keşif noktalarını ve mahalle sohbetlerini karmaşık listelerden kurtarıp canlı harita üzerine taşıdık.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
+          
+          <!-- Kart 1: Kiralık & Satılık Ev -->
+          <div class="glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-navora-orange/15 border border-navora-orange/30 flex items-center justify-center text-navora-orange mb-5 sm:mb-6">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                </svg>
+              </div>
+              <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2.5 sm:mb-3">Kiralık & Satılık Ev İlanları</h3>
+              <p class="text-zinc-400 text-sm leading-relaxed">
+                Aradığın mahalledeki kiralık veya satılık daireleri tam konumuyla harita üzerinde gör. Oda sayısı, fiyat filtresi ve çevredeki ulaşım olanaklarını anında incele.
+              </p>
+            </div>
+            <div class="mt-5 sm:mt-6 pt-4 border-t border-white/5 flex items-center gap-2 text-xs font-medium text-navora-orange">
+              <span>Tam Konum Doğrulamalı İlanlar</span>
+              <span>→</span>
+            </div>
+          </div>
+
+          <!-- Kart 2: Kayıp Evcil Hayvan -->
+          <div class="glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-5 sm:mb-6">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2.5 sm:mb-3">Kayıp Evcil Hayvan İhbarı</h3>
+              <p class="text-zinc-400 text-sm leading-relaxed">
+                Kaybolan dostunun son görüldüğü noktayı haritada işaretle. Yakındaki tüm Navora Map kullanıcılarına anlık bildirim gitsin, hep birlikte hızlıca bulalım.
+              </p>
+            </div>
+            <div class="mt-5 sm:mt-6 pt-4 border-t border-white/5 flex items-center gap-2 text-xs font-medium text-rose-400">
+              <span>Bölgesel Acil Bildirim Desteği</span>
+              <span>→</span>
+            </div>
+          </div>
+
+          <!-- Kart 3: Evcil Hayvan Sahiplendirme -->
+          <div class="glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-5 sm:mb-6">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                </svg>
+              </div>
+              <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2.5 sm:mb-3">Evcil Hayvan Sahiplendirme</h3>
+              <p class="text-zinc-400 text-sm leading-relaxed">
+                Sıcak bir yuva arayan kedi, köpek ve diğer sevimli dostları yakın çevrende keşfet. İlan sahibiyle güvenli uygulama içi sohbetle doğrudan iletişime geç.
+              </p>
+            </div>
+            <div class="mt-5 sm:mt-6 pt-4 border-t border-white/5 flex items-center gap-2 text-xs font-medium text-amber-400">
+              <span>Ücretsiz & Güvenli Yuva Bulma</span>
+              <span>→</span>
+            </div>
+          </div>
+
+          <!-- Kart 4: Keşfedilmemiş Mekan Ekleme -->
+          <div class="glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-5 sm:mb-6">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </div>
+              <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2.5 sm:mb-3">Keşfedilmemiş Mekan Ekle</h3>
+              <p class="text-zinc-400 text-sm leading-relaxed">
+                Sadece bilenlerin uğradığı gizli seyir tepeleri, sakin kamp noktaları, butik kafeler ve fotoğraf rotalarını haritaya pinle; toplulukla paylaş.
+              </p>
+            </div>
+            <div class="mt-5 sm:mt-6 pt-4 border-t border-white/5 flex items-center gap-2 text-xs font-medium text-emerald-400">
+              <span>Topluluk Katkılı Gizli Rotalar</span>
+              <span>→</span>
+            </div>
+          </div>
+
+          <!-- Kart 5: Harita Üzerinden Sohbet Odası -->
+          <div class="glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 mb-5 sm:mb-6">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
+                </svg>
+              </div>
+              <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2.5 sm:mb-3">Konum Bazlı Sohbet Odaları</h3>
+              <p class="text-zinc-400 text-sm leading-relaxed">
+                Haritada istediğin noktada anlık sohbet odası aç! Etkinlik, konser, mahalle yardımlaşması veya buluşmalar için o bölgedeki kişilerle canlı konuş.
+              </p>
+            </div>
+            <div class="mt-5 sm:mt-6 pt-4 border-t border-white/5 flex items-center gap-2 text-xs font-medium text-sky-400">
+              <span>Harita Pinli Anlık Odalar</span>
+              <span>→</span>
+            </div>
+          </div>
+
+          <!-- Kart 6: Genel Sohbet Odası & Navora AI -->
+          <div class="glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-5 sm:mb-6">
+                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+                </svg>
+              </div>
+              <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2.5 sm:mb-3">Genel Sohbet & Navora AI</h3>
+              <p class="text-zinc-400 text-sm leading-relaxed">
+                Tüm şehirdeki kullanıcıların buluştuğu Genel Sohbet Odası'nda gündemi yakala, Navora AI asistanıyla sana özel rota ve mekan önerileri oluştur.
+              </p>
+            </div>
+            <div class="mt-5 sm:mt-6 pt-4 border-t border-white/5 flex items-center gap-2 text-xs font-medium text-purple-400">
+              <span>7/24 Aktif Topluluk & Akıllı Asistan</span>
+              <span>→</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- NASIL ÇALIŞIR BÖLÜMÜ                                                  -->
+    <!-- ===================================================================== -->
+    <section id="how-it-works" class="py-16 sm:py-20 lg:py-24 bg-navora-black border-t border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
+          <span class="text-navora-orange font-semibold text-xs sm:text-sm uppercase tracking-widest">3 Adımda Başla</span>
+          <h2 class="font-display font-extrabold text-2xl sm:text-4xl text-white mt-3">
+            Haritayı Kullanmak Çok Kolay
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
+          <div class="relative p-6 sm:p-8 rounded-3xl bg-navora-card border border-white/5">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-navora-orange text-white font-display font-extrabold text-base sm:text-lg flex items-center justify-center mb-4 sm:mb-5 shadow-lg shadow-navora-orange/30">1</div>
+            <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2">Uygulamayı İndir</h3>
+            <p class="text-zinc-400 text-sm leading-relaxed">App Store veya Google Play Store üzerinden Navora Map'i ücretsiz indir ve saniyeler içinde hesabını oluştur.</p>
+          </div>
+
+          <div class="relative p-6 sm:p-8 rounded-3xl bg-navora-card border border-white/5">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-navora-orange text-white font-display font-extrabold text-base sm:text-lg flex items-center justify-center mb-4 sm:mb-5 shadow-lg shadow-navora-orange/30">2</div>
+            <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2">Katmanları Filtrele veya Pinle</h3>
+            <p class="text-zinc-400 text-sm leading-relaxed">Haritada ev ilanlarını, kayıp dostları veya gizli mekanları filtrele; dilersen tek dokunuşla kendi ilanını ya da mekanını ekle.</p>
+          </div>
+
+          <div class="relative p-6 sm:p-8 rounded-3xl bg-navora-card border border-white/5">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-navora-orange text-white font-display font-extrabold text-base sm:text-lg flex items-center justify-center mb-4 sm:mb-5 shadow-lg shadow-navora-orange/30">3</div>
+            <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-2">Sohbete Katıl & Keşfet</h3>
+            <p class="text-zinc-400 text-sm leading-relaxed">Konum bazlı sohbet odaları açarak çevrendekilerle tanış, ilan sahipleriyle mesajlaş ve şehrin gizli kalmış güzelliklerini keşfet.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ALT ÇAĞRI ALANI (BOTTOM CTA)                                          -->
+    <!-- ===================================================================== -->
+    <section class="py-12 sm:py-16 lg:py-24 px-4 sm:px-6 lg:px-8">
+      <div class="max-w-5xl mx-auto rounded-[2rem] sm:rounded-[2.5rem] bg-gradient-to-br from-navora-card via-navora-dark to-black border border-navora-orange/35 p-6 sm:p-12 lg:p-16 text-center relative overflow-hidden shadow-2xl">
+        <div class="absolute -top-24 -right-24 w-64 sm:w-72 h-64 sm:h-72 bg-navora-orange/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-64 sm:w-72 h-64 sm:h-72 bg-navora-orange/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <h2 class="font-display font-extrabold text-2xl sm:text-4xl lg:text-5xl text-white mb-4 relative z-10">
+          Şehrin Haritasını Birlikte Çizelim
+        </h2>
+        <p class="text-zinc-300 text-sm sm:text-lg max-w-2xl mx-auto mb-8 sm:mb-10 relative z-10">
+          Navora Map topluluğuna bugün katıl. İster hayalindeki evi bul, ister bir can dostuna yuva ol, ister haritada yeni bir sohbet odası başlat.
+        </p>
+
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4 relative z-10">
+          <a href="#app-store-link" onclick="handleStoreClick('App Store', event)" class="w-full sm:w-auto flex items-center justify-center gap-3 px-7 py-3.5 rounded-full bg-navora-orange hover:bg-navora-orangeLight text-white font-bold transition-all orange-btn-glow">
+            <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M18.71 19.5C17.88 20.74 17 21.95 15.66 21.97C14.32 22 13.89 21.18 12.37 21.18C10.84 21.18 10.37 21.95 9.1 22C7.79 22.05 6.8 20.68 5.96 19.47C4.25 17 2.94 12.45 4.7 9.39C5.57 7.87 7.13 6.91 8.82 6.88C10.1 6.86 11.32 7.75 12.1 7.75C12.89 7.75 14.37 6.68 15.92 6.84C16.57 6.87 18.39 7.1 19.56 8.82C19.47 8.88 17.39 10.1 17.41 12.63C17.44 15.65 20.06 16.66 20.09 16.67C20.06 16.74 19.67 18.11 18.71 19.5ZM13 3.5C13.73 2.67 14.94 2.04 15.94 2C16.07 3.17 15.6 4.35 14.9 5.19C14.21 6.04 13.07 6.7 11.95 6.61C11.8 5.46 12.36 4.26 13 3.5Z"/>
+            </svg>
+            <span>App Store'dan İndir</span>
+          </a>
+
+          <a href="#google-play-link" onclick="handleStoreClick('Google Play', event)" class="w-full sm:w-auto flex items-center justify-center gap-3 px-7 py-3.5 rounded-full app-pill-outline text-white font-bold transition-all">
+            <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none">
+              <path d="M3.609 1.814L13.792 12 3.61 22.186a1.98 1.98 0 0 1-.61-1.434V3.248c0-.56.235-1.066.609-1.434z" fill="#38BDF8"/>
+              <path d="M17.207 8.585L13.792 12l3.415 3.415 3.847-2.185c.78-.443.78-1.567 0-2.01l-3.847-2.635z" fill="#FBBF24"/>
+              <path d="M3.609 22.186L13.792 12l3.415 3.415-11.96 6.793c-.58.33-1.25.276-1.638-.022z" fill="#F43F5E"/>
+              <path d="M17.207 8.585L5.247 1.792c-.388-.298-1.058-.352-1.638-.022L13.792 12l3.415-3.415z" fill="#34D399"/>
+            </svg>
+            <span>Google Play'den Edinin</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- BÖLÜM 2: AYRI GİZLİLİK POLİTİKASI SAYFASI (#privacy-policy)            -->
+  <!-- ===================================================================== -->
+  <section id="privacy-policy-view" class="hidden pt-20 sm:pt-24 pb-20 sm:pb-24 min-h-screen bg-navora-black overflow-x-hidden">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      
+      <!-- Üst Geri Dönüş & Bilgilendirme Şeridi -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8 pb-5 sm:pb-6 border-b border-white/10">
+        <button onclick="navigateTo('home', event)" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full app-pill-outline text-zinc-200 hover:text-white text-xs sm:text-sm font-semibold">
+          <svg class="w-4 h-4 text-navora-orange shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span>Ana Sayfaya Dön</span>
+        </button>
+
+        <div class="flex items-center gap-2 text-[11px] sm:text-xs text-zinc-400">
+          <span class="px-2.5 sm:px-3 py-1 rounded-full bg-navora-orange/15 text-navora-orange border border-navora-orange/30 font-semibold">KVKK & GDPR Uyumlu</span>
+          <span>Son Güncelleme: 11 Aralık 2026</span>
+        </div>
+      </div>
+
+      <!-- Gizlilik Politikası Başlık Kartı -->
+      <div class="rounded-3xl bg-gradient-to-br from-navora-card to-navora-dark border border-navora-orange/30 p-6 sm:p-10 mb-8 sm:mb-10 shadow-xl">
+        <div class="inline-flex items-center gap-2 text-navora-orange text-[11px] sm:text-xs font-bold uppercase tracking-widest mb-3">
+          <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+          Yasal Aydınlatma Metni
+        </div>
+        <h1 class="font-display font-extrabold text-2xl sm:text-4xl text-white mb-4">
+          Navora Map Gizlilik Politikası ve Kişisel Verilerin Korunması
+        </h1>
+        <p class="text-zinc-300 text-xs sm:text-base leading-relaxed">
+          Bu Gizlilik Politikası; <strong class="text-white">Navora Map</strong> mobil uygulaması (iOS ve Android) ile web hizmetlerini kullanırken hangi kişisel verilerinizin toplandığını, bu verilerin hangi amaçlarla işlendiğini, kimlerle paylaşıldığını, nasıl korunduğunu ve 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ile Avrupa Birliği Genel Veri Koruma Tüzüğü (GDPR) kapsamındaki yasal haklarınızı şeffaf biçimde açıklamaktadır.
+        </p>
+      </div>
+
+      <!-- Hızlı İçindekiler -->
+      <div class="rounded-2xl bg-navora-card/70 border border-white/10 p-5 sm:p-6 mb-8 sm:mb-10">
+        <h2 class="font-display font-bold text-xs sm:text-sm uppercase tracking-wider text-navora-orange mb-3">İçindekiler</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm text-zinc-300">
+          <a href="#pp-1" class="hover:text-navora-orange transition-colors">1. Veri Sorumlusu ve Kapsam</a>
+          <a href="#pp-2" class="hover:text-navora-orange transition-colors">2. Toplanan Kişisel Veriler</a>
+          <a href="#pp-3" class="hover:text-navora-orange transition-colors">3. Konum (GPS) Verilerinin İşlenmesi</a>
+          <a href="#pp-4" class="hover:text-navora-orange transition-colors">4. İlanlar, Mekanlar ve Sohbet Odaları</a>
+          <a href="#pp-5" class="hover:text-navora-orange transition-colors">5. Üçüncü Taraf Hizmet Sağlayıcılar</a>
+          <a href="#pp-6" class="hover:text-navora-orange transition-colors">6. Veri Güvenliği ve Saklama Süresi</a>
+          <a href="#pp-7" class="hover:text-navora-orange transition-colors">7. Hesap Silme ve Veri İmha Hakkı</a>
+          <a href="#pp-8" class="hover:text-navora-orange transition-colors">8. Çocukların Gizliliği ve İletişim</a>
+        </div>
+      </div>
+
+      <!-- Hukuki Maddeler -->
+      <div class="space-y-6 sm:space-y-8 text-zinc-300 text-xs sm:text-base leading-relaxed">
+        
+        <!-- Madde 1 -->
+        <article id="pp-1" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">1</span>
+            Veri Sorumlusu ve Kapsam
+          </h3>
+          <p class="mb-3">
+            Navora Map platformu üzerinden sunulan hizmetler kapsamında kişisel verileriniz, veri sorumlusu sıfatıyla <strong class="text-white">Navora Map Geliştirici Ekibi ("Navora Map")</strong> tarafından hukuka ve dürüstlük kurallarına uygun olarak işlenmektedir.
+          </p>
+          <p>
+            Uygulamayı cihazınıza indirmeniz, hesap oluşturmanız veya harita özelliklerini kullanmanız halinde işbu Gizlilik Politikası'nda belirtilen veri işleme süreçleri hakkında bilgilendirilmiş sayılırsınız.
+          </p>
+        </article>
+
+        <!-- Madde 2 -->
+        <article id="pp-2" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">2</span>
+            Toplanan Kişisel Veriler ve Toplama Yöntemleri
+          </h3>
+          <p class="mb-4">Hizmetlerimizi eksiksiz sunabilmek amacıyla aşağıdaki veri kategorileri işlenmektedir:</p>
+          <ul class="space-y-2.5 list-disc pl-5 text-zinc-300">
+            <li><strong class="text-white">Hesap ve Kimlik Bilgileri:</strong> Ad, soyad veya kullanıcı adı, e-posta adresi, telefon numarası (isteğe bağlı doğrulama için) ve profil fotoğrafı.</li>
+            <li><strong class="text-white">Kullanıcı Tarafından Oluşturulan İçerikler (UGC):</strong> Kiralık/satılık ev ilanları, kayıp evcil hayvan ve sahiplendirme ilanları, eklenen yeni mekan bilgileri, fotoğraflar, açıklamalar, genel sohbet ve harita sohbet odası mesajları.</li>
+            <li><strong class="text-white">Konum Verileri:</strong> Harita üzerinde yakın çevredeki ilanları göstermek, yeni mekan veya ilan pinlemek ve konum bazlı sohbet odalarına erişmek amacıyla cihazınızın GPS, Wi-Fi ve baz istasyonu verileri.</li>
+            <li><strong class="text-white">Cihaz ve Teknik İşlem Verileri:</strong> Cihaz modeli, işletim sistemi sürümü (iOS/Android), uygulama sürümü, IP adresi, çökme (crash) günlükleri ve anlık bildirim (Push Notification) belirteçleri.</li>
+          </ul>
+        </article>
+
+        <!-- Madde 3 -->
+        <article id="pp-3" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">3</span>
+            Konum (GPS) Verilerinin İşlenmesi ve İzin Kontrolü
+          </h3>
+          <p class="mb-3">
+            Navora Map temel işlevi gereği harita tabanlı bir uygulamadır. Konum bilginiz yalnızca aşağıdaki amaçlarla işlenir:
+          </p>
+          <ul class="space-y-2 list-disc pl-5 mb-3">
+            <li>Bulunduğunuz bölgeye yakın kiralık/satılık evleri, kayıp evcil hayvan ihbarlarını ve keşfedilmemiş mekanları haritada listelemek.</li>
+            <li>Harita üzerinde ilan veya yeni mekan oluştururken doğru koordinat pinlemesi yapmanızı sağlamak.</li>
+            <li>Bulunduğunuz bölgedeki aktif sohbet odalarını görüntülemek ve katılmanıza olanak tanımak.</li>
+          </ul>
+          <p class="text-zinc-400 text-xs sm:text-sm bg-black/40 p-3.5 sm:p-4 rounded-2xl border border-white/5">
+            <strong class="text-navora-orange">Önemli Not:</strong> Uygulama kapalıyken arka planda sürekli konum takibi yapılmaz. Konum iznini dilediğiniz an cihazınızın <strong class="text-white">Ayarlar &gt; Uygulamalar &gt; Navora Map &gt; İzinler</strong> menüsünden kapatabilir veya harita üzerinde konumu manuel seçebilirsiniz.
+          </p>
+        </article>
+
+        <!-- Madde 4 -->
+        <article id="pp-4" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">4</span>
+            İlanlar, Keşfedilmemiş Mekanlar ve Sohbet Odaları Kuralları
+          </h3>
+          <p class="mb-3">
+            Uygulama içerisindeki <strong class="text-white">Genel Sohbet Odası</strong>, <strong class="text-white">Harita Üzerinden Açılan Sohbet Odaları</strong> ve yayınladığınız ilanlar diğer kullanıcılar tarafından görüntülenebilir.
+          </p>
+          <ul class="space-y-2 list-disc pl-5">
+            <li>Kiralık/satılık ev veya evcil hayvan ilanlarında açık ev adresinizi (daire/kapı numarası gibi hassas detayları) herkese açık açıklama alanında paylaşmamanız önerilir.</li>
+            <li>Topluluk güvenliğini korumak adına; spam, dolandırıcılık, nefret söylemi, yasa dışı içerik ve taciz içeren mesajlar otomatik filtreler ve kullanıcı şikayet mekanizmaları ile denetlenir. Kural ihlali tespit edilen hesaplar kalıcı olarak askıya alınır.</li>
+            <li>Kullanıcılar diğer kullanıcıları uygulama içinden tek dokunuşla <strong class="text-white">Engelleme</strong> ve <strong class="text-white">Şikayet Etme</strong> hakkına sahiptir (Apple App Store & Google Play UGC standartları gereği).</li>
+          </ul>
+        </article>
+
+        <!-- Madde 5 -->
+        <article id="pp-5" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">5</span>
+            Üçüncü Taraf Hizmet Sağlayıcılar ve Veri Aktarımı
+          </h3>
+          <p class="mb-3">
+            Kişisel verileriniz hiçbir koşulda reklam ağlarına veya veri simsarlarına satılmaz. Hizmet altyapısının çalışabilmesi için yalnızca aşağıdaki güvenilir teknoloji sağlayıcılarıyla sınırlı teknik veri paylaşımı yapılır:
+          </p>
+          <ul class="space-y-2 list-disc pl-5">
+            <li><strong class="text-white">Harita ve Konum Servisleri (Google Maps Platform / Apple MapKit):</strong> Harita katmanlarının yüklenmesi, adres çözümleme ve rota hesaplamaları için kullanılır.</li>
+            <li><strong class="text-white">Bulut Altyapı ve Kimlik Doğrulama (Google Firebase / Bulut Sunucular):</strong> Kullanıcı oturumlarının güvenli yönetimi, anlık sohbet mesajlarının iletilmesi, görsel depolama ve bildirim gönderimi için şifreli olarak kullanılır.</li>
+            <li><strong class="text-white">Yetkili Kamu Kurumları:</strong> Yalnızca yürürlükteki mevzuat gereği mahkeme kararı veya yasal zorunluluk bulunması halinde yetkili mercilerle paylaşılabilir.</li>
+          </ul>
+        </article>
+
+        <!-- Madde 6 -->
+        <article id="pp-6" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">6</span>
+            Veri Güvenliği ve Saklama Süresi
+          </h3>
+          <p class="mb-3">
+            Verileriniz aktarım sırasında <strong class="text-white">TLS/SSL şifreleme</strong> protokolleri ile korunmakta, sunucularda ise erişim kontrolü ve güvenlik duvarları altında barındırılmaktadır.
+          </p>
+          <p>
+            Kişisel verileriniz, hesabınız aktif olduğu sürece saklanır. İlanlarınızı yayından kaldırdığınızda veya hesabınızı sildiğinizde ilgili kişisel veriler yasal saklama yükümlülükleri saklı kalmak kaydıyla en geç <strong class="text-white">30 gün</strong> içinde sistemlerimizden kalıcı olarak silinir veya anonim hale getirilir.
+          </p>
+        </article>
+
+        <!-- Madde 7 -->
+        <article id="pp-7" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-navora-orange/25">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange text-white text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">7</span>
+            KVKK / GDPR Haklarınız ve Hesap Silme Talebi
+          </h3>
+          <p class="mb-3">
+            KVKK'nın 11. maddesi ve GDPR kapsamında; verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini isteme, silinmesini talep etme ve verdiğiniz açık rızayı geri çekme haklarına sahipsiniz.
+          </p>
+          <div class="p-3.5 sm:p-4 rounded-2xl bg-navora-orange/10 border border-navora-orange/30 text-xs sm:text-sm text-zinc-200">
+            <strong class="text-white block mb-1">Hesap ve Veri Silme Adımları (App Store & Google Play Politikası):</strong>
+            Uygulama içerisinden <strong class="text-navora-orange">Profil &gt; Profili Düzenle &gt; Hesabımı Sil</strong> adımını izleyerek hesabınızı ve tüm ilan/sohbet verilerinizi anında silebilir veya <span class="underline text-white">navora.map@gmail.com</span> adresine kayıtlı e-posta adresinizden silme talebi gönderebilirsiniz.
+          </div>
+        </article>
+
+        <!-- Madde 8 -->
+        <article id="pp-8" class="p-5 sm:p-8 rounded-3xl bg-navora-card/50 border border-white/5">
+          <h3 class="font-display font-bold text-lg sm:text-xl text-white mb-3 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-navora-orange/20 text-navora-orange text-xs sm:text-sm font-extrabold flex items-center justify-center shrink-0">8</span>
+            Çocukların Gizliliği ve İletişim
+          </h3>
+          <p class="mb-4">
+            Navora Map hizmetleri 13 yaşın (ilgili yargı bölgesinde geçerli dijital rıza yaşının) altındaki çocuklara yönelik değildir. Bilerek 13 yaş altı bireylerden kişisel veri toplanmaz; böyle bir durumun tespiti halinde ilgili hesap ve veriler derhal silinir.
+          </p>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-white/10">
+            <div>
+              <div class="text-xs text-zinc-400">Gizlilik & Hukuki Başvuru E-Postası</div>
+              <div class="text-white font-semibold">navora.map@gmail.com</div>
+            </div>
+            <button onclick="copyPrivacyLink()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-navora-orange hover:bg-navora-orangeLight text-white text-xs font-semibold transition-all orange-btn-glow">
+              <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span>Gizlilik Politikası Bağlantısını Kopyala</span>
+            </button>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- ALT BİLGİ (FOOTER)                                                    -->
+  <!-- ===================================================================== -->
+  <footer class="bg-navora-dark border-t border-white/5 py-10 sm:py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+        
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-navora-orange flex items-center justify-center text-white font-bold shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 21c-4.97-4.97-8-8.58-8-12a8 8 0 1 1 16 0c0 3.42-3.03 7.03-8 12z"/>
+              <circle cx="12" cy="9" r="2.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
+          <div>
+            <span class="font-display font-bold text-white tracking-tight">NAVORA <span class="text-navora-orange">MAP</span></span>
+            <p class="text-xs text-zinc-500">© 2026 Navora Map. Tüm hakları saklıdır.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-5 sm:gap-6 text-xs sm:text-sm text-zinc-400">
+          <a href="#home" onclick="navigateTo('home', event)" class="hover:text-navora-orange transition-colors">Ana Sayfa</a>
+          <a href="#features" onclick="navigateToSection('features', event)" class="hover:text-navora-orange transition-colors">Özellikler</a>
+          <a href="#privacy-policy" onclick="navigateTo('privacy', event)" class="text-navora-orange font-semibold hover:underline">Gizlilik Politikası</a>
+          <a href="mailto:navora.map@gmail.com" class="hover:text-white transition-colors">navora.map@gmail.com</a>
+        </div>
+
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- BİLDİRİM TOAST KUTUSU                                                 -->
+  <!-- ===================================================================== -->
+  <div id="toast-notification" class="fixed bottom-4 sm:bottom-6 inset-x-4 sm:inset-x-auto sm:right-6 z-50 translate-y-24 opacity-0 pointer-events-none transition-all duration-300">
+    <div class="flex items-center gap-3 px-4 sm:px-5 py-3.5 rounded-full bg-navora-card border border-navora-orange/60 text-white text-xs sm:text-sm font-medium shadow-2xl max-w-md mx-auto sm:mx-0">
+      <span class="w-2.5 h-2.5 rounded-full bg-navora-orange animate-pulse shrink-0"></span>
+      <span id="toast-message">Bilgilendirme mesajı</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: SAYFA YÖNLENDİRME VE ETKİLEŞİMLER                         -->
+  <!-- ===================================================================== -->
+  <script>
+    const landingView = document.getElementById('landing-view');
+    const privacyView = document.getElementById('privacy-policy-view');
+    const desktopNavLinks = document.getElementById('desktop-nav-links');
+    const backToHomeNavBtn = document.getElementById('back-to-home-nav-btn');
+
+    function navigateTo(viewName, event) {
+      if (event) event.preventDefault();
+      if (viewName === 'privacy') {
+        landingView.classList.add('hidden');
+        privacyView.classList.remove('hidden');
+        if (desktopNavLinks) desktopNavLinks.classList.add('hidden');
+        if (backToHomeNavBtn) {
+          backToHomeNavBtn.classList.remove('hidden');
+          backToHomeNavBtn.classList.add('inline-flex');
+        }
+        window.history.replaceState(null, '', '#privacy-policy');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        privacyView.classList.add('hidden');
+        landingView.classList.remove('hidden');
+        if (desktopNavLinks) desktopNavLinks.classList.remove('hidden');
+        if (backToHomeNavBtn) {
+          backToHomeNavBtn.classList.add('hidden');
+          backToHomeNavBtn.classList.remove('inline-flex');
+        }
+        window.history.replaceState(null, '', '#home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function navigateToSection(sectionId, event) {
+      if (event) event.preventDefault();
+      if (landingView.classList.contains('hidden')) {
+        navigateTo('home');
+        setTimeout(() => {
+          const el = document.getElementById(sectionId);
+          if (el) el.scrollIntoView({ behavior: 'smooth' });
+        }, 60);
+      } else {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    function checkUrlHash() {
+      const hash = window.location.hash.toLowerCase();
+      if (hash === '#privacy-policy' || hash === '#privacy' || hash === '#gizlilik') {
+        navigateTo('privacy');
+      }
+    }
+    window.addEventListener('DOMContentLoaded', checkUrlHash);
+    window.addEventListener('hashchange', checkUrlHash);
+
+    function toggleMobileMenu(forceState) {
+      const menu = document.getElementById('mobile-menu');
+      const btn = document.getElementById('mobile-menu-btn');
+      const iconOpen = document.getElementById('menu-icon-open');
+      const iconClose = document.getElementById('menu-icon-close');
+      const isHidden = menu.classList.contains('hidden');
+      const shouldOpen = typeof forceState === 'boolean' ? forceState : isHidden;
+
+      if (shouldOpen) {
+        menu.classList.remove('hidden');
+        iconOpen.classList.add('hidden');
+        iconClose.classList.remove('hidden');
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+      } else {
+        menu.classList.add('hidden');
+        iconOpen.classList.remove('hidden');
+        iconClose.classList.add('hidden');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    function selectAppAction(actionType) {
+      const caption = document.getElementById('map-live-caption');
+      const searchLabel = document.getElementById('app-search-placeholder');
+      if (actionType === 'rota') {
+        searchLabel.textContent = 'Başlangıç ve hedef seçin...';
+        searchLabel.classList.replace('text-zinc-400', 'text-white');
+        caption.innerHTML = '<span class="text-[#FF6B00] font-bold">Rota Oluştur:</span> İstanbul içinde en hızlı güzergah hesaplanıyor.';
+        showToast('Rota Oluşturma modu aktif edildi');
+      } else if (actionType === 'mekan') {
+        searchLabel.textContent = 'Yeni mekân adı girin...';
+        searchLabel.classList.replace('text-zinc-400', 'text-white');
+        caption.innerHTML = '<span class="text-[#FF6B00] font-bold">Mekân Ekle:</span> İstanbul haritasında konum pinleyerek mekanı paylaş.';
+        showToast('Keşfedilmemiş Mekân Ekleme ekranı açıldı');
+      }
+    }
+
+    function triggerVoiceDemo() {
+      const searchLabel = document.getElementById('app-search-placeholder');
+      searchLabel.textContent = 'Dinleniyor... "Kadıköy kiralık daireler"';
+      searchLabel.classList.replace('text-zinc-400', 'text-[#FF6B00]');
+      showToast('Sesli arama aktif: Konuşabilirsiniz');
+      setTimeout(() => {
+        searchLabel.textContent = 'Nereye gitmek istersin?';
+        searchLabel.classList.replace('text-[#FF6B00]', 'text-zinc-400');
+      }, 2800);
+    }
+
+    function selectMapPin(type) {
+      const caption = document.getElementById('map-live-caption');
+      if (type === 'ev') {
+        caption.innerHTML = '<span class="text-blue-400 font-bold">Kadıköy Kiralık Ev:</span> 2+1 Deniz Manzaralı • 28.000 ₺';
+        showToast('Kadıköy kiralık ev pinine tıklandı');
+      } else if (type === 'pet') {
+        caption.innerHTML = '<span class="text-[#FF6B00] font-bold">Üsküdar Kayıp Dost:</span> Sahil parkı yakınında görüldü.';
+        showToast('Kayıp evcil hayvan ilanı görüntülendi');
+      } else if (type === 'mekan') {
+        caption.innerHTML = '<span class="text-emerald-400 font-bold">Galata Gizli Teras:</span> Keşfedilmemiş seyir noktası.';
+        showToast('Keşfedilmemiş mekan pini açıldı');
+      } else if (type === 'sohbet') {
+        caption.innerHTML = '<span class="text-sky-400 font-bold">Beşiktaş Sohbet Odası (2):</span> Canlı mahalle sohbeti açık.';
+        showToast('Beşiktaş harita sohbet odası seçildi');
+      }
+    }
+
+    function switchBottomTab(clickedBtn, message) {
+      const allTabs = document.querySelectorAll('.bottom-nav-tab');
+      allTabs.forEach(tab => {
+        tab.classList.remove('bg-[#FF6B00]', 'text-white', 'shadow-md', 'shadow-[#FF6B00]/40', 'px-1.5', 'sm:px-2');
+        tab.classList.add('text-zinc-400');
+        const label = tab.querySelector('span');
+        if (label) {
+          label.classList.remove('font-bold');
+          label.classList.add('font-medium');
+        }
+      });
+
+      clickedBtn.classList.remove('text-zinc-400');
+      clickedBtn.classList.add('bg-[#FF6B00]', 'text-white', 'shadow-md', 'shadow-[#FF6B00]/40', 'px-1.5', 'sm:px-2');
+      const activeLabel = clickedBtn.querySelector('span');
+      if (activeLabel) {
+        activeLabel.classList.remove('font-medium');
+        activeLabel.classList.add('font-bold');
+      }
+
+      const caption = document.getElementById('map-live-caption');
+      caption.innerHTML = `<span class="text-[#FF6B00] font-bold">Aktif Sekme:</span> ${message}`;
+    }
+
+    let toastTimeout;
+    function showToast(message) {
+      const toast = document.getElementById('toast-notification');
+      const msgEl = document.getElementById('toast-message');
+      msgEl.textContent = message;
+      toast.classList.remove('translate-y-24', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-24', 'opacity-0');
+        toast.classList.remove('translate-y-0', 'opacity-100');
+      }, 3500);
+    }
+
+    function handleStoreClick(storeName, event) {
+      event.preventDefault();
+      showToast(`Navora Map ${storeName} bağlantısı yakında aktif olacak!`);
+    }
+
+    function copyPrivacyLink() {
+      const url = window.location.origin + window.location.pathname + '#privacy-policy';
+      const tempInput = document.createElement('input');
+      tempInput.value = url;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('Gizlilik Politikası URL\'si panoya kopyalandı!');
+    }
+  </script>
+</body>
+</html>
