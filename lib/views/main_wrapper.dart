@@ -70,16 +70,16 @@ Navora Map; hesap ve profil bilgilerini (ad, e-posta, telefon ve tercihlerin), k
 
 Hesap ve uygulama altyapısı için Firebase; harita, yer ve rota özellikleri için Google Maps Platform; bazı yer aramaları için OpenStreetMap/Nominatim; yapay zekâ yanıtları için Firebase AI; çökme tanılama için Firebase Crashlytics kullanılır. Google veya Apple ile giriş yaparsan ilgili kimlik doğrulama sağlayıcısı da sürece katılır. Sesli arama işletim sisteminin konuşma tanıma hizmetini kullanabilir. Bu hizmetlere gönderilen veriler ilgili sağlayıcıların kendi gizlilik koşullarına tabidir; hizmet altyapısına bağlı olarak veriler Türkiye dışında işlenebilir.
 
-Konum arka planda sürekli izlenmez; konum, konum izni ve ilgili özellik kullanımın kapsamında işlenir. Genel sohbet mesajları 30 gün, şifreli oda verileri 24 saat; sürüş ve tamamlanmış rota geçmişi en fazla 30 gün saklanacak şekilde temizleme işlemine alınır. İlan ve profil içerikleri sen silene, hesap silme işlemi tamamlanana veya içerik moderasyon kapsamında kaldırılana kadar saklanabilir. Hesap silme isteğini uygulamadaki “Hesabımı sil” seçeneğinden başlatabilirsin. Yasal yükümlülükler, güvenlik kayıtları ve yedekleme döngüleri nedeniyle bazı veriler gerekli süre boyunca kalabilir.
+Konum arka planda sürekli izlenmez; konum, konum izni ve ilgili özellik kullanımın kapsamında işlenir. Genel sohbet mesajları 30 gün, şifreli oda verileri 24 saat; sürüş ve tamamlanmış rota geçmişi en fazla 30 gün saklanacak şekilde temizleme işlemine alınır. Hesap silme tamamlandığında aktif profilin, içeriklerin ve dosyaların kaldırılır. İlan sohbetlerinde sana ait mesajlar silinir; diğer katılımcının mesajları kimliğin kaldırılmış ve kapatılmış bir sohbet içinde saklanabilir. Güvenlik/moderasyon kayıtları en fazla 90 gün, yedek kopyalar ise 30 günlük yedek saklama döngüsü sona erene kadar kalabilir.
 
 KVKK kapsamındaki kişisel veri taleplerin için navora.map@gmail.com adresine veya yukarıdaki adrese başvurabilirsin. Ayrıntılı bilgiye kamuya açık gizlilik politikamızdan ulaşabilirsin:
-https://navoramapa.web.app/gizlilik-politikasi
+https://caanxw.github.io/navora/#privacy-policy
 
-Son güncelleme: 10.11.2026
+Son güncelleme: 11.12.2026
 ''';
 
   static const String _publicPrivacyPolicyUrl =
-      'https://navoramapa.web.app/gizlilik-politikasi';
+      'https://caanxw.github.io/navora/#privacy-policy';
 
   @override
   void initState() {

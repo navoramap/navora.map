@@ -249,9 +249,21 @@ class ListingChatsPage extends StatelessWidget {
                           ),
                         ],
                       ),
+                      if (data['closed'] == true)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 3),
+                          child: Text(
+                            'Sohbet kapatıldı',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                        ),
                     ],
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: Icon(
+                    data['closed'] == true
+                        ? Icons.lock_outline_rounded
+                        : Icons.chevron_right_rounded,
+                  ),
                   onLongPress: () => _hideConversationForCurrentUser(
                     context: context,
                     conversation: document.reference,
@@ -837,182 +849,226 @@ class _ListingChatPageState extends State<ListingChatPage> {
           overflow: TextOverflow.ellipsis,
         ),
       ),
-      body: Column(
-        children: [
-          _buildListingMapCard(context),
-          Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: messages,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Text('Mesajlar yüklenemedi. Tekrar deneyin.'),
-                  );
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final documents = snapshot.data?.docs ?? const [];
-                if (documents.isEmpty) {
-                  return const _ListingChatsMessage(
-                    icon: Icons.waving_hand_rounded,
-                    title: 'Sohbeti başlat',
-                    subtitle: 'İlan hakkında mesajını yazıp gönderebilirsin.',
-                  );
-                }
-                return ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                  itemCount: documents.length,
-                  itemBuilder: (context, index) {
-                    final messageDocument = documents[index];
-                    final message = messageDocument.data();
-                    final senderUid = message['sender_uid']?.toString() ?? '';
-                    final isMine = senderUid == widget.currentUserId;
-                    final storedSenderName =
-                        message['sender_name']?.toString().trim() ?? '';
-                    final senderName = isMine
-                        ? _displayName.isEmpty
-                              ? 'Ad belirtilmemiş'
-                              : _displayName
-                        : storedSenderName.isNotEmpty &&
-                              storedSenderName != 'Kullanıcı' &&
-                              storedSenderName != 'Ad belirtilmemiş'
-                        ? storedSenderName
-                        : _otherParticipantName.isNotEmpty
-                        ? _otherParticipantName
-                        : 'Yükleniyor…';
-                    return Align(
-                      alignment: isMine
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: GestureDetector(
-                        onLongPress: () => _showMessageActions(messageDocument),
-                        child: Container(
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-                          ),
-                          margin: const EdgeInsets.only(bottom: 9),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isMine
-                                ? const Color(0xFF713B1D)
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainer,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: widget.conversation.snapshots(),
+        builder: (context, conversationSnapshot) {
+          final liveDocument = conversationSnapshot.data;
+          final liveData = liveDocument?.data();
+          final isClosed =
+              data['closed'] == true ||
+              (liveDocument != null && !liveDocument.exists) ||
+              liveData?['closed'] == true;
+          return Column(
+            children: [
+              _buildListingMapCard(context),
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: messages,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(
+                        child: Text('Mesajlar yüklenemedi. Tekrar deneyin.'),
+                      );
+                    }
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final documents = snapshot.data?.docs ?? const [];
+                    if (documents.isEmpty) {
+                      return _ListingChatsMessage(
+                        icon: isClosed
+                            ? Icons.lock_outline_rounded
+                            : Icons.waving_hand_rounded,
+                        title: isClosed ? 'Sohbet kapatıldı' : 'Sohbeti başlat',
+                        subtitle: isClosed
+                            ? 'Diğer hesabın silinmesi nedeniyle yeni mesaj gönderilemez.'
+                            : 'İlan hakkında mesajını yazıp gönderebilirsin.',
+                      );
+                    }
+                    return ListView.builder(
+                      reverse: true,
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                      itemCount: documents.length,
+                      itemBuilder: (context, index) {
+                        final messageDocument = documents[index];
+                        final message = messageDocument.data();
+                        final senderUid =
+                            message['sender_uid']?.toString() ?? '';
+                        final isMine = senderUid == widget.currentUserId;
+                        final storedSenderName =
+                            message['sender_name']?.toString().trim() ?? '';
+                        final senderName = isMine
+                            ? _displayName.isEmpty
+                                  ? 'Ad belirtilmemiş'
+                                  : _displayName
+                            : storedSenderName.isNotEmpty &&
+                                  storedSenderName != 'Kullanıcı' &&
+                                  storedSenderName != 'Ad belirtilmemiş'
+                            ? storedSenderName
+                            : _otherParticipantName.isNotEmpty
+                            ? _otherParticipantName
+                            : 'Yükleniyor…';
+                        return Align(
+                          alignment: isMine
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: GestureDetector(
+                            onLongPress: () =>
+                                _showMessageActions(messageDocument),
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 0.78,
+                              ),
+                              margin: const EdgeInsets.only(bottom: 9),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isMine
+                                    ? const Color(0xFF713B1D)
+                                    : Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainer,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  CircleAvatar(
-                                    radius: 10,
-                                    backgroundColor: isMine
-                                        ? Colors.white.withValues(alpha: 0.18)
-                                        : Theme.of(context).colorScheme.primary
-                                              .withValues(alpha: 0.18),
-                                    child: Text(
-                                      senderName.isEmpty
-                                          ? '?'
-                                          : senderName
-                                                .trim()
-                                                .substring(0, 1)
-                                                .toUpperCase(),
-                                      style: TextStyle(
-                                        color: isMine
-                                            ? Colors.white
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 10,
+                                        backgroundColor: isMine
+                                            ? Colors.white.withValues(
+                                                alpha: 0.18,
+                                              )
                                             : Theme.of(context)
                                                   .colorScheme
-                                                  .primary,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
+                                                  .primary
+                                                  .withValues(alpha: 0.18),
+                                        child: Text(
+                                          senderName.isEmpty
+                                              ? '?'
+                                              : senderName
+                                                    .trim()
+                                                    .substring(0, 1)
+                                                    .toUpperCase(),
+                                          style: TextStyle(
+                                            color: isMine
+                                                ? Colors.white
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .primary,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(width: 7),
+                                      Flexible(
+                                        child: Text(
+                                          senderName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: isMine
+                                                ? Colors.white
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .primary,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 7),
-                                  Flexible(
-                                    child: Text(
-                                      senderName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: isMine
-                                            ? Colors.white
-                                            : Theme.of(context)
-                                                  .colorScheme
-                                                  .primary,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                  const SizedBox(height: 7),
+                                  Text(
+                                    message['text']?.toString() ?? '',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      height: 1.35,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 7),
-                              Text(
-                                message['text']?.toString() ?? '',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     );
                   },
-                );
-              },
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      minLines: 1,
-                      maxLines: 5,
-                      maxLength: 2000,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        hintText: 'Mesaj yaz...',
-                        counterText: '',
-                      ),
-                      onSubmitted: (_) => _sendMessage(),
+                ),
+              ),
+              if (isClosed)
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.lock_outline_rounded, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Diğer hesabın silinmesi nedeniyle bu sohbet kapatıldı.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    style: IconButton.styleFrom(foregroundColor: Colors.white),
-                    onPressed: _isSending ? null : _sendMessage,
-                    icon: _isSending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+                )
+              else
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _messageController,
+                            minLines: 1,
+                            maxLines: 5,
+                            maxLength: 2000,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: const InputDecoration(
+                              hintText: 'Mesaj yaz...',
+                              counterText: '',
                             ),
-                          )
-                        : const Icon(Icons.send_rounded),
+                            onSubmitted: (_) => _sendMessage(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          style: IconButton.styleFrom(
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _isSending ? null : _sendMessage,
+                          icon: _isSending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.send_rounded),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ),
-          ),
-        ],
+                ),
+            ],
+          );
+        },
       ),
     );
   }

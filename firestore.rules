@@ -1065,6 +1065,12 @@ service cloud.firestore {
               ).data.participant_uids;
         }
 
+        function isConversationOpen() {
+          return get(
+            /databases/$(database)/documents/listing_conversations/$(conversationId)
+          ).data.get('closed', false) == false;
+        }
+
         function isNotMuted() {
           return !exists(
                 /databases/$(database)/documents/chat_user_moderation/$(request.auth.uid)
@@ -1076,6 +1082,7 @@ service cloud.firestore {
 
         allow read: if isConversationParticipant();
         allow create: if isConversationParticipant()
+            && isConversationOpen()
             && isNotMuted()
             && request.resource.data.keys().hasOnly([
               'sender_uid', 'sender_name', 'text', 'created_at'

@@ -325,6 +325,38 @@ test('active listing chats are private to the listing owner and contact', async 
   }
 });
 
+test('archived listing chats remain readable but reject new messages', async () => {
+  const visitor = testEnvironment.authenticatedContext('visitor').firestore();
+  const conversationPath = 'listing_conversations/archived-after-deletion';
+
+  await testEnvironment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), conversationPath), {
+      listing_collection: 'property_listings',
+      listing_id: '',
+      listing_title: 'İlan bilgisi kaldırıldı',
+      owner_uid: 'deleted_account',
+      owner_name: 'Silinmiş hesap',
+      contact_uid: 'visitor',
+      participant_uids: ['visitor'],
+      last_message: '',
+      last_message_sender_uid: '',
+      closed: true,
+      created_at: now,
+      updated_at: now,
+    });
+  });
+
+  await assertSucceeds(getDoc(doc(visitor, conversationPath)));
+  await assertFails(
+    setDoc(doc(visitor, `${conversationPath}/messages/new-message`), {
+      sender_uid: 'visitor',
+      sender_name: 'Visitor',
+      text: 'Yeni mesaj gönderilememeli.',
+      created_at: serverTimestamp(),
+    }),
+  );
+});
+
 test('contacts can create conversations transactionally and query their inbox', async () => {
   const visitor = testEnvironment.authenticatedContext('visitor').firestore();
   const conversation = doc(

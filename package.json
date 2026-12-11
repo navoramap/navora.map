@@ -7,6 +7,7 @@
   },
   "scripts": {
     "test:rules": "npx -y firebase-tools@14.22.0 emulators:exec --only firestore,storage \"node --test --test-concurrency=1 test/firestore.rules.test.cjs test/storage.rules.test.cjs\" --project demo-navora",
+    "test:account-deletion:emulator": "npx -y firebase-tools@14.22.0 emulators:exec --only firestore,storage \"node --test functions/account_deletion_emulator.test.js\" --project demo-navora-account-deletion",
     "test:migration": "node --test test/firestore-migration.test.cjs",
     "test:migration:emulator": "npx -y firebase-tools@14.22.0 emulators:exec --only firestore \"node --test test/firestore-migration-emulator.test.cjs\" --project demo-navora-migration",
     "migrate:rooms": "node scripts/migrate_chat_rooms.cjs"

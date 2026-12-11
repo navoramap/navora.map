@@ -13084,7 +13084,7 @@ out center tags;
       builder: (dialogContext) => AlertDialog(
         title: const Text('Hesap kalıcı olarak silinsin mi?'),
         content: const Text(
-          'Profilin, kayıtların, ilanların, mesajların ve hesabına bağlı dosyalar silinecek. Bu işlem geri alınamaz.',
+          'Profilin, ilanların, sana ait mesajların ve hesabına bağlı dosyaların silinecek. İlan sohbetlerinde diğer kişinin mesajları kimliğin kaldırılmış şekilde kalabilir ve sohbet kapatılır. Bu işlem geri alınamaz.',
         ),
         actions: [
           TextButton(

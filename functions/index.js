@@ -1062,6 +1062,149 @@ async function deleteRoadFeedback(db, uid) {
   }
 }
 
+async function deleteCommunityPlaceReviews(db, uid) {
+  let cursor = null;
+  while (true) {
+    let query = db
+        .collection('community_places')
+        .orderBy(FieldPath.documentId())
+        .limit(PAGE_SIZE);
+    if (cursor) query = query.startAfter(cursor);
+    const snapshot = await query.get();
+    if (snapshot.empty) return;
+
+    const batch = db.batch();
+    for (const place of snapshot.docs) {
+      batch.delete(place.ref.collection('reviews').doc(uid));
+    }
+    await batch.commit();
+    cursor = snapshot.docs[snapshot.docs.length - 1];
+  }
+}
+
+async function deleteListingViews(db, uid) {
+  for (const collectionName of [
+    'property_listings',
+    'lost_pet_reports',
+    'pet_adoption_listings',
+  ]) {
+    let cursor = null;
+    while (true) {
+      let query = db
+          .collection(collectionName)
+          .orderBy(FieldPath.documentId())
+          .limit(PAGE_SIZE);
+      if (cursor) query = query.startAfter(cursor);
+      const snapshot = await query.get();
+      if (snapshot.empty) break;
+
+      const batch = db.batch();
+      for (const listing of snapshot.docs) {
+        batch.delete(listing.ref.collection('_views').doc(uid));
+      }
+      await batch.commit();
+      cursor = snapshot.docs[snapshot.docs.length - 1];
+    }
+  }
+}
+
+async function archiveListingConversation(db, conversationReference, uid) {
+  const snapshot = await conversationReference.get();
+  if (!snapshot.exists) return;
+
+  const data = snapshot.data();
+  const participantUids = Array.isArray(data.participant_uids)
+    ? data.participant_uids
+    : [data.owner_uid, data.contact_uid].filter(
+        (participantUid) => typeof participantUid === 'string',
+    );
+  const remainingUids = participantUids.filter(
+      (participantUid) => participantUid !== uid,
+  );
+  if (remainingUids.length === 0) {
+    await db.recursiveDelete(conversationReference);
+    return;
+  }
+
+  let archiveId = data.account_deletion_archive_id;
+  if (typeof archiveId !== 'string' || archiveId.length === 0) {
+    archiveId = db.collection('listing_conversations').doc().id;
+    await conversationReference.update({
+      account_deletion_archive_id: archiveId,
+    });
+  }
+
+  const archiveReference = db
+      .collection('listing_conversations')
+      .doc(archiveId);
+  const archivedData = {
+    ...data,
+    participant_uids: remainingUids,
+    listing_id: '',
+    listing_title: 'İlan bilgisi kaldırıldı',
+    last_message: '',
+    last_message_sender_uid: '',
+    closed: true,
+    closed_at: FieldValue.serverTimestamp(),
+    updated_at: FieldValue.serverTimestamp(),
+  };
+  delete archivedData.account_deletion_archive_id;
+  delete archivedData.listing_price;
+  for (const [uidField, nameField] of [
+    ['owner_uid', 'owner_name'],
+    ['contact_uid', 'contact_name'],
+  ]) {
+    if (archivedData[uidField] === uid) {
+      archivedData[uidField] = 'deleted_account';
+      archivedData[nameField] = 'Silinmiş hesap';
+    }
+  }
+  if (data.owner_uid === uid) archivedData.owner_hidden = false;
+  if (data.contact_uid === uid) archivedData.contact_hidden = false;
+  await archiveReference.set(archivedData);
+
+  while (true) {
+    const messages = await conversationReference
+        .collection('messages')
+        .orderBy(FieldPath.documentId())
+        .limit(PAGE_SIZE)
+        .get();
+    if (messages.empty) break;
+
+    const batch = db.batch();
+    for (const message of messages.docs) {
+      const messageData = message.data();
+      const senderUid = messageData.sender_uid
+        ?? messageData.sender_id
+        ?? messageData.senderId;
+      if (senderUid !== uid) {
+        batch.set(
+            archiveReference.collection('messages').doc(message.id),
+            messageData,
+        );
+      }
+      batch.delete(message.ref);
+    }
+    await batch.commit();
+  }
+
+  await db.recursiveDelete(conversationReference);
+}
+
+async function deleteListingConversations(db, uid) {
+  while (true) {
+    const snapshot = await db
+        .collection('listing_conversations')
+        .where('participant_uids', 'array-contains', uid)
+        .limit(PAGE_SIZE)
+        .get();
+    if (snapshot.empty) return;
+    for (const conversation of snapshot.docs) {
+      await archiveListingConversation(db, conversation.ref, uid);
+    }
+  }
+}
+
 async function deleteUserData(uid) {
   const db = getFirestore();
 
@@ -1070,6 +1213,9 @@ async function deleteUserData(uid) {
       db,
   );
   await removeRoomMemberships(db, uid);
+  await deleteListingConversations(db, uid);
+  await deleteListingViews(db, uid);
+  await deleteCommunityPlaceReviews(db, uid);
 
   const ownedCollections = [
     ['property_listings', 'owner_uid'],
@@ -1079,8 +1225,13 @@ async function deleteUserData(uid) {
     ['community_places', 'owner_uid'],
     ['chat_room_listings', 'owner_id'],
     ['public_chat_messages', 'senderId'],
+    ['public_chat_messages', 'sender_id'],
     ['chat_message_reports', 'reported_by'],
+    ['chat_message_reports', 'sender_id'],
+    ['content_reports', 'reported_by'],
+    ['content_reports', 'content_owner_uid'],
     ['explore_highlights', 'created_by'],
+    ['public_routes', 'owner_uid'],
   ];
   for (const [collectionName, ownerField] of ownedCollections) {
     await deleteQueryDocuments(
@@ -1093,14 +1244,22 @@ async function deleteUserData(uid) {
   await deleteAuthoredMessages(db, uid);
   await deleteRoadFeedback(db, uid);
   await db.recursiveDelete(db.collection('users').doc(uid));
+  await Promise.all([
+    db.collection('public_user_profiles').doc(uid).delete(),
+    db.collection('chat_user_moderation').doc(uid).delete(),
+    db.collection('chat_message_rate_limits').doc(uid).delete(),
+  ]);
 
   const bucket = getStorage().bucket();
   const storagePrefixes = [
-    'property_listings',
-    'lost_pet_reports',
-    'pet_adoption_listings',
-    'community_places',
-  ].map((collectionName) => `${collectionName}/${uid}/`);
+    `profile_photos/${uid}/`,
+    ...[
+      'property_listings',
+      'lost_pet_reports',
+      'pet_adoption_listings',
+      'community_places',
+    ].map((collectionName) => `${collectionName}/${uid}/`),
+  ];
   await Promise.all(
       storagePrefixes.map((prefix) => bucket.deleteFiles({ prefix })),
   );
